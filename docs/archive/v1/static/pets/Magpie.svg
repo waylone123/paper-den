@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 210">
+ <style>.tail{transform-origin:100px 140px;animation:wag 3s ease-in-out infinite}.face{animation:blink 6s infinite;transform-origin:100px 106px}@keyframes wag{50%{transform:rotate(5deg)}}@keyframes blink{0%,44%,48%,100%{opacity:1}46%{opacity:.1}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+ <ellipse cx="101" cy="184" rx="55" ry="7" fill="#213648" opacity=".1"/>
+ <g fill="#6c8eab"><path class="tail" d="m118 153 45 27-16-50Z" fill="#344b67"/><ellipse cx="103" cy="133" rx="39" ry="43"/><ellipse cx="94" cy="140" rx="25" ry="30" fill="#fbf3df"/><circle cx="99" cy="98" r="37"/><path d="m64 103-22 9 24 9" fill="#eac07b"/><path d="M118 126q47 3 17 34" fill="#344b67"/></g>
+ <g ><g class="face" fill="#293f47"><ellipse cx="78" cy="105" rx="4.5" ry="6"/><ellipse cx="120" cy="105" rx="4.5" ry="6"/><circle cx="79" cy="103" r="1.4" fill="white"/><circle cx="121" cy="103" r="1.4" fill="white"/></g>
+ <ellipse cx="65" cy="119" rx="9" ry="5" fill="#e99b8d" opacity=".6"/><ellipse cx="135" cy="119" rx="9" ry="5" fill="#e99b8d" opacity=".6"/>
+ <path d="M94 121q6 8 12 0" fill="none" stroke="#344b4c" stroke-width="2.5" stroke-linecap="round"/></g>
+ </svg>

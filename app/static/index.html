@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Paper Den — a source-grounded paper finder for curious students. Search real scholarly sources, read grounded quick summaries, compare papers, and keep a shelf of what matters.">
+  <meta name="theme-color" content="#f4f1ea">
+  <title>Paper Den · Find the paper that answers your question</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/v2/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/v2/fonts/intertight-600-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/v2/media/den-hero-poster.webp" as="image" type="image/webp">
+  <link rel="stylesheet" href="/static/v2/styles/base.css">
+  <link rel="stylesheet" href="/static/v2/styles/home.css">
+  <link rel="stylesheet" href="/static/v2/styles/views.css">
+</head>
+<body class="v2" data-view="find" data-layout="orbit">
+  <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 6"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5m6-6-6 6 6 6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4V4Z"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6L10 14M9 5H5v14h14v-4"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13m-8 3v7m4-7v7"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M5 20h14"/></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6V3Zm8 0v6h5M9 13h7m-7 4h5"/></symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10m-7 6h4"/></symbol>
+    </defs>
+  </svg>
+
+  <div id="app" data-view="find" data-layout="orbit">
+    <video id="hero-video" class="hero-video" autoplay muted loop playsinline preload="auto"
+           poster="/static/v2/media/den-hero-poster.webp" aria-hidden="true" tabindex="-1">
+      <source src="/static/v2/media/den-hero.mp4" type="video/mp4">
+    </video>
+    <div class="grain" aria-hidden="true"></div>
+
+    <header class="topbar" role="banner">
+      <div class="top-left">
+        <nav class="main-nav" aria-label="Main">
+          <button type="button" class="box nav-link" data-nav="find" data-i18n="nav.finder">Find papers</button>
+          <button type="button" class="box nav-link" data-nav="compare" data-i18n="nav.compare">Compare</button>
+          <button type="button" class="box nav-link" data-nav="library" data-i18n="nav.library">Library</button>
+        </nav>
+        <p class="top-meta lbl" id="top-meta">10 field volumes · 4 academic sources</p>
+      </div>
+
+      <a class="wordmark" href="#/find" aria-label="Paper Den — Find papers">
+        <span class="wm-top" data-i18n="brand.cn">论文手账</span>
+        <span class="wm-bottom">PAPER DEN</span>
+      </a>
+
+      <div class="top-right">
+        <button type="button" class="pill lang-toggle" id="lang-toggle" aria-label="Switch interface language">中文</button>
+        <button type="button" class="pill icon-pill" id="theme-toggle" aria-label="Switch color theme" title="Theme">
+          <svg class="icon"><use href="#i-doc"/></svg><span id="theme-label">Auto</span>
+        </button>
+        <button type="button" class="box nav-link pref-link" data-nav="preferences" data-i18n="nav.prefs">Preferences</button>
+        <div class="myshelf-wrap">
+          <button type="button" class="pill myshelf-pill" id="myshelf-pill" aria-expanded="false" aria-controls="myshelf-menu">
+            <svg class="icon"><use href="#i-bookmark"/></svg>
+            <span data-i18n="shelf.my">My Shelf</span>
+            <span class="myshelf-count" id="myshelf-count">0</span>
+          </button>
+          <div class="myshelf-menu" id="myshelf-menu" hidden></div>
+        </div>
+      </div>
+    </header>
+
+    <main id="view-root">
+      <!-- FIND -->
+      <section class="view view-find" id="view-find" aria-label="Find papers">
+        <div class="home" id="home">
+          <div class="hero-copy" id="hero-copy">
+            <form class="hero-search" id="hero-search" role="search" autocomplete="off">
+              <label class="sr-only" for="hero-input" data-i18n="home.searchLabel">Search papers or topics</label>
+              <svg class="icon search-ico" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="hero-input" name="q" type="search" maxlength="500" role="combobox" aria-expanded="false"
+                     aria-controls="hero-suggest" aria-autocomplete="list" data-i18n-attr="placeholder:home.searchPlaceholder">
+              <kbd class="search-kbd" aria-hidden="true">/</kbd>
+              <button type="submit" class="pill black hero-go" id="hero-go" data-i18n="home.go">Find papers</button>
+            </form>
+            <div class="search-suggest" id="hero-suggest" role="listbox" hidden></div>
+
+            <h1 class="hero-title" id="hero-title" aria-label="Every answer starts with a question.">
+              <span class="mask-line"><span class="line-inner" data-i18n="home.line1">Every answer starts</span></span>
+              <span class="mask-line"><span class="line-inner"><span data-i18n="home.line2a">with a</span> <span class="mini-book-slot" id="mini-slot"></span> <span data-i18n="home.line2b">question.</span></span></span>
+            </h1>
+            <p class="hero-sub" data-i18n="home.sub">A source-grounded paper finder for curious students. Real scholarly sources, honest gaps, and a shelf that remembers.</p>
+
+            <div class="hero-actions">
+              <button type="button" class="pill black hero-cta" id="hero-cta">
+                <span data-i18n="home.cta">Browse field volumes</span>
+                <svg class="icon cta-arrow"><use href="#i-arrow"/></svg>
+              </button>
+              <div class="chips" id="hero-chips" role="group" aria-label="Research fields"></div>
+            </div>
+          </div>
+
+          <div class="book-stage" id="book-stage" aria-label="Research field volumes" role="group"></div>
+          <div class="shelf-stage" id="shelf-stage" hidden aria-label="Field volume shelf">
+            <div class="shelf-track" id="shelf-track"></div>
+            <div class="shelf-caption" id="shelf-caption" aria-live="polite"></div>
+            <button type="button" class="shelf-arrow shelf-prev" id="shelf-prev" aria-label="Previous field volume"><svg class="icon"><use href="#i-left"/></svg></button>
+            <button type="button" class="shelf-arrow shelf-next" id="shelf-next" aria-label="Next field volume"><svg class="icon"><use href="#i-right"/></svg></button>
+            <button type="button" class="play-ring" id="play-ring" aria-label="Open the selected field volume">
+              <span class="play-tri" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="grid-stage" id="grid-stage" hidden></div>
+          <div class="hero-tip" id="hero-tip" aria-hidden="true"></div>
+
+          <div class="home-companions" id="home-companions" aria-hidden="true"></div>
+
+          <div class="home-bottom">
+            <p class="home-hint lbl" id="home-hint" data-i18n="home.hintOrbit">Drag a book to throw · Scroll to orbit · Click to open</p>
+            <div class="layout-switch" id="layout-switch" role="tablist" aria-label="Home layout">
+              <button type="button" role="tab" data-layout="orbit" aria-selected="true" data-i18n="layout.orbit">Orbit</button>
+              <button type="button" role="tab" data-layout="shelf" aria-selected="false" data-i18n="layout.shelf">Shelf</button>
+              <button type="button" role="tab" data-layout="grid" aria-selected="false" data-i18n="layout.grid">Grid</button>
+            </div>
+            <div class="recent-searches" id="recent-searches" hidden></div>
+          </div>
+        </div>
+
+        <div class="find-workspace" id="find-workspace" hidden>
+          <div class="find-top">
+            <form class="compact-search" id="compact-search" role="search">
+              <button type="button" class="icon-pill pill" id="back-home" aria-label="Back to home"><svg class="icon"><use href="#i-back"/></svg></button>
+              <div class="compact-input-wrap">
+                <svg class="icon search-ico" aria-hidden="true"><use href="#i-search"/></svg>
+                <input id="query-input" type="search" maxlength="500" aria-label="Search papers" data-i18n-attr="placeholder:home.searchPlaceholder">
+              </div>
+              <button type="submit" class="pill black" id="query-submit" data-i18n="home.go">Find papers</button>
+              <button type="button" class="pill stop-btn" id="search-stop" hidden data-i18n="home.stop">Stop</button>
+            </form>
+            <div class="status-line" id="find-status" role="status" aria-live="polite"></div>
+          </div>
+
+          <section class="clarify-panel" id="clarify-panel" hidden aria-live="polite"></section>
+
+          <section class="results-area" id="results-area" hidden>
+            <div class="results-head">
+              <div class="results-summary">
+                <h2 class="results-title" id="results-title"></h2>
+                <p class="results-note" id="results-message"></p>
+              </div>
+              <div class="results-controls">
+                <div class="box-tabs" id="sort-tabs" role="group" aria-label="Sort results">
+                  <button type="button" class="box" data-sort="relevance" aria-pressed="true" data-i18n="sort.relevance">Most relevant</button>
+                  <button type="button" class="box" data-sort="newest" aria-pressed="false" data-i18n="sort.newest">Newest</button>
+                  <button type="button" class="box" data-sort="cited" aria-pressed="false" data-i18n="sort.cited">Most cited</button>
+                </div>
+                <div class="filter-row">
+                  <label class="box select-box"><span class="sr-only" data-i18n="filter.year">Year range</span>
+                    <select id="year-filter">
+                      <option value="all" data-i18n="filter.yearsAll">All years</option>
+                      <option value="5" data-i18n="filter.years5">Last 5 years</option>
+                      <option value="10" data-i18n="filter.years10">Last 10 years</option>
+                      <option value="custom" data-i18n="filter.yearsCustom">Custom…</option>
+                    </select>
+                  </label>
+                  <span class="custom-years" id="custom-years" hidden>
+                    <input type="number" id="year-from" min="1800" max="2100" inputmode="numeric" aria-label="From year">
+                    <span>–</span>
+                    <input type="number" id="year-to" min="1800" max="2100" inputmode="numeric" aria-label="To year">
+                    <button type="button" class="box" id="apply-years" data-i18n="filter.apply">Apply</button>
+                  </span>
+                  <button type="button" class="box toggle-box" id="peer-filter" aria-pressed="false" data-i18n="filter.peer">Peer-reviewed only</button>
+                </div>
+              </div>
+            </div>
+
+            <section class="terms-strip" id="terms-strip" hidden aria-label="Key terms"></section>
+
+            <ol class="results-list" id="results-list"></ol>
+            <div class="results-foot">
+              <button type="button" class="pill black" id="load-more" hidden data-i18n="results.loadMore">Load more</button>
+              <button type="button" class="box" id="edit-query" data-i18n="results.edit">Edit question</button>
+            </div>
+
+            <details class="search-log" id="search-log">
+              <summary class="lbl"><span data-i18n="log.title">Search trail</span><span id="log-summary"></span></summary>
+              <div class="log-body" id="log-body"></div>
+            </details>
+          </section>
+
+          <section class="empty-state" id="find-empty" hidden></section>
+        </div>
+      </section>
+
+      <!-- COMPARE -->
+      <section class="view view-compare" id="view-compare" aria-label="Compare papers" hidden></section>
+      <!-- LIBRARY -->
+      <section class="view view-library" id="view-library" aria-label="Library" hidden></section>
+      <!-- PREFERENCES -->
+      <section class="view view-preferences" id="view-preferences" aria-label="Preferences" hidden></section>
+    </main>
+
+    <div class="focus-overlay" id="focus-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="focus-title"></div>
+    <div class="sheet-overlay" id="sheet-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div>
+    <div class="page-cover" id="page-cover" hidden aria-hidden="true"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="companion" id="companion" aria-live="polite"></div>
+    <div class="cursor-ring" id="cursor-ring" aria-hidden="true"><span class="ring"></span><span class="dot"></span><span class="ring-label" id="cursor-label"></span></div>
+    <div class="sr-only" id="announcer" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="/static/v2/core.js" defer></script>
+  <script src="/static/v2/home.js" defer></script>
+  <script src="/static/v2/views.js" defer></script>
+  <script src="/static/v2/companions.js" defer></script>
+  <script src="/static/v2/app.js" defer></script>
+</body>
+</html>

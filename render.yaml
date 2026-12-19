@@ -1,0 +1,21 @@
+# Keep the public demo on one instance so it can share its SQLite state and limits.
+services:
+  - type: web
+    name: sudu-research-desk
+    runtime: python
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: python -m pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --workers 1
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.14"
+      - key: RESEARCH_PUBLIC_MODE
+        value: "1"
+      - key: RESEARCH_SESSION_SECRET
+        generateValue: true
+      - key: RESEARCH_STATE_DB
+        value: /tmp/research-desk/public-state.db
+      - key: TAVILY_API_KEY
+        sync: false
