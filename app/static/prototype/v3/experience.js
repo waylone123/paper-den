@@ -12,12 +12,12 @@
   const citeText=(p,i)=>i===-1?p.summary[prefs.lang==="zh"?1:0]:p.evidence[i]?.[prefs.lang==="zh"?3:2]||"";
   const citeLabel=(p,i)=>i===-1?en("Summary","摘要"):p.evidence[i]?.[prefs.lang==="zh"?1:0]||"";
   function short(p){return p.id==="kestin"?en("AI Tutoring","AI 辅导"):en("AI & Learning","AI 与学习")}
+  const aero=window.createAeroRoom(D);
   function renderLibrary(){
     $$("[data-library-view]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.libraryView===libraryView)));
-    const room=$("#library-room"), list=$("#library-list"); room.hidden=libraryView!=="room";list.hidden=libraryView!=="grid";
-    if(libraryView!=="room")return;
-    const saved=papers.filter(p=>state.saved.has(p.id));
-    room.innerHTML='<div class="reading-room"><div class="room-window" aria-hidden="true"><div></div></div><div class="room-shelves"><header><h2>'+en("My shelf","我的书架")+'</h2><span>'+saved.length+en(" papers"," 篇论文")+'</span></header><div class="wood-case"><div class="wood-shelf">'+(saved.length?saved.map(p=>'<button class="saved-book" data-paper="'+p.id+'" style="--bookcolor:'+p.color+'"><span>'+p.year+'</span><b>'+esc(short(p))+'</b><small>'+esc(p.author)+'</small><i style="font-style:normal">'+esc(p.source)+'</i></button>').join(""):'<div class="shelf-empty">'+en("Save a paper to place it here.","收藏论文后，它会出现在这里。")+'</div>')+'<button class="shelf-add" data-nav="research" aria-label="'+en("Find papers","寻找论文")+'">+<small>'+en("Find papers","寻找论文")+'</small></button></div><div class="wood-shelf lower-shelf"><button class="room-album" data-nav="home">'+icon("shelf")+'<b>'+en("Field collection","主题藏书")+'</b></button><span class="room-bookend" aria-hidden="true"></span></div></div></div><div class="room-desk"><div class="desk-light" aria-hidden="true"><i></i></div><button class="closed-journal" data-nav="notebook"><small> PAPER DEN </small><b>'+en("Research notebook","研究手账")+'</b><span>'+pages.length+en(" pages"," 页")+' · '+en("Open ↗","打开 ↗")+'</span></button><span class="desk-pencil" aria-hidden="true"></span></div></div>';
+    const room=$("#library-room"), list=$("#library-list"); room.hidden=libraryView==="grid";list.hidden=libraryView!=="grid";
+    if(libraryView==="grid"){aero.stop();return;}
+    aero.mount(libraryView,papers.filter(p=>state.saved.has(p.id)),pages.length);
   }
   function citations(page){
     return page.citations.map((c,i)=>{
@@ -62,7 +62,7 @@
     document.documentElement.dataset.pointer=pointerMode;
     $$("[data-pointer]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pointer===pointerMode)));
     $("#pointer-particles").checked=particles;
-    if(state.page==="library")renderLibrary();if(state.page==="notebook")renderNotebook();
+    if(state.page==="library")renderLibrary();else aero.stop();if(state.page==="notebook")renderNotebook();
   }
   document.addEventListener("click",e=>{
     const b=e.target.closest("button");if(!b)return;const d=b.dataset;
@@ -101,7 +101,7 @@
   const pointer=document.createElement("div");pointer.id="folio-pointer";pointer.setAttribute("aria-hidden","true");document.body.append(pointer);
   let lastParticle=0, lastX=0,lastY=0;
   document.addEventListener("pointermove",e=>{
-    if(e.pointerType!=="mouse"||pointerMode==="native"||reduced.matches||$("#dialog").open||e.target.closest("input,textarea,select,[contenteditable=true]")){pointer.classList.remove("visible");return;}
+    if(e.pointerType!=="mouse"||pointerMode==="native"||reduced.matches||$("#dialog").open||e.target.closest("input,textarea,select,[contenteditable=true],.aero-room")){pointer.classList.remove("visible");return;}
     const target=e.target.closest("button,a"), book=e.target.closest(".book,.saved-book,.closed-journal"), drag=$(".book-scene.dragging");
     let type="dot",label="",x=e.clientX,y=e.clientY;
     if(pointerMode==="adaptive"){

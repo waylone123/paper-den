@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Paper Den v3.1 — Folio Room</title>
+  <title>Paper Den v3.2 — Aero Library</title>
   <link rel="stylesheet" href="prototype.css">
   <link rel="stylesheet" href="experience.css">
+  <link rel="stylesheet" href="aero.css">
 </head>
 <body data-page="home" data-home-layout="orbit">
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -104,8 +105,8 @@
       <div id="comparison" class="comparison"></div>
     </section>
     <section id="library" class="page workspace" hidden>
-      <div class="page-head"><div><p class="eyebrow" data-en="YOUR COLLECTION" data-zh="个人收藏">YOUR COLLECTION</p><h1 data-en="A shelf that remembers." data-zh="让书架记住你的发现。">A shelf that remembers.</h1></div><button class="glass" data-nav="research"><svg class="icon"><use href="#i-search"/></svg><span data-en="Find papers" data-zh="寻找论文">Find papers</span></button></div>
-      <div class="segment glass room-switch" role="group" aria-label="Library view"><button data-library-view="room" data-en="Reading room" data-zh="阅读室">Reading room</button><button data-library-view="grid" data-en="List" data-zh="列表">List</button></div>
+      <div class="page-head aero-head"><div><h1 data-en="My Library" data-zh="我的图书馆">My Library</h1></div><button class="glass" data-nav="research"><svg class="icon"><use href="#i-search"/></svg><span data-en="Find papers" data-zh="寻找论文">Find papers</span></button></div>
+      <div class="segment glass room-switch" role="group" aria-label="Library view"><button data-library-view="room" data-en="Guided" data-zh="沉浸导览">Guided</button><button data-library-view="free" data-en="Explore" data-zh="自由探索">Explore</button><button data-library-view="grid" data-en="List" data-zh="列表">List</button></div>
       <div id="library-room"></div><div id="library-list" class="paper-list" hidden></div>
     </section>
     <section id="notebook" class="page workspace" hidden>
@@ -145,6 +146,7 @@
   <script src="volumes.js"></script>
   <script src="book-motion.js"></script>
   <script src="prototype.js"></script>
+  <script src="aero-room.js"></script>
   <script src="experience.js"></script>
   <script src="optics.js"></script>
 </body>

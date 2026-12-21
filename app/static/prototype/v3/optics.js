@@ -30,13 +30,13 @@
     if(w>1000||h>130||!w||!h)return;
     const old=svgMaps.get(el);if(old&&old.w===w&&old.h===h)return;
     clearMap(el);
-    const id="prototype-lens-"+(++serial),shift=clamp(h*.29,6,18),radius=h/2,half=Math.max(0,w/2-radius);
+    const id="prototype-lens-"+(++serial),shift=clamp(h*.20,4,12),radius=Math.min(6,h/2);
     mapCanvas.width=w;mapCanvas.height=h;
     try{
       const img=mapCtx.createImageData(w,h);
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-        const cx=x+.5-w/2,cy=y+.5-h/2,dx=cx-clamp(cx,-half,half),dy=cy,len=Math.hypot(dx,dy);
-        const shoulder=Math.pow(clamp(1-(radius-len)/(radius*.8),0,1),1.35);
+        const cx=x+.5-w/2,cy=y+.5-h/2,ex=w/2-Math.abs(cx),ey=h/2-Math.abs(cy),dx=ex<ey?Math.sign(cx):0,dy=ey<=ex?Math.sign(cy):0,len=1;
+        const shoulder=Math.pow(clamp(1-Math.min(ex,ey)/Math.max(5,radius*1.4),0,1),1.5);
         const i=(y*w+x)*4,nx=len>0?dx/len:0,ny=len>0?dy/len:0;
         img.data[i]=Math.round(255*(.5-nx*shoulder*.5));img.data[i+1]=Math.round(255*(.5-ny*shoulder*.5));img.data[i+2]=128;img.data[i+3]=255;
       }
@@ -74,20 +74,20 @@
     "}",
     "void main(){",
     "  vec2 p=vec2(v_uv.x,1.0-v_uv.y)*rect.zw;",
-    "  float r=min(rect.z,rect.w)*0.5;",
+    "  float r=min(6.0,min(rect.z,rect.w)*0.5);",
     "  vec2 c=p-rect.zw*0.5;",
-    "  float seg=max(0.0,rect.z*0.5-r);",
-    "  vec2 normalC=vec2(c.x-clamp(c.x,-seg,seg),c.y);",
+    "  vec2 edgeDist=rect.zw*0.5-abs(c);",
+    "  vec2 normalC=edgeDist.x<edgeDist.y?vec2(sign(c.x),0.0):vec2(0.0,sign(c.y));",
     "  float len=length(normalC);",
     "  vec2 n=normalC/max(len,0.0001);",
-    "  float edge=pow(clamp(1.0-(r-len)/max(r*0.82,1.0),0.0,1.0),1.38);",
+    "  float edge=pow(clamp(1.0-min(edgeDist.x,edgeDist.y)/max(r*1.5,1.0),0.0,1.0),1.5);",
     "  vec2 offset=-n*strength*edge;",
     "  vec2 base=rect.xy+p+offset;",
     "  vec3 col=texture(scene,sampleUV(base)).rgb;",
     "  col.r=texture(scene,sampleUV(base+n*dispersion*edge)).r;",
     "  col.b=texture(scene,sampleUV(base-n*dispersion*edge)).b;",
-    "  col=mix(col,tint,0.48);",
-    "  float rim=exp(-abs(r-len)*0.42)*0.21;",
+    "  col=mix(col,tint,0.19);",
+    "  float rim=exp(-min(edgeDist.x,edgeDist.y)*0.85)*0.16;",
     "  col=mix(col,vec3(1.0),rim);",
     "  frag=vec4(col,1.0);",
     "}"
