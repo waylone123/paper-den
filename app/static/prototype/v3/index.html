@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-interface="glass" data-quality="medium" data-ambient="morning">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Paper Den v3 — Design prototype</title>
+  <link rel="stylesheet" href="prototype.css">
+</head>
+<body data-page="home">
+  <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs id="optic-defs">
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+      <symbol id="i-compare" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/></symbol>
+      <symbol id="i-shelf" viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 3 15-4 1z"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15a8 8 0 0 1-11-11A8.5 8.5 0 1 0 20 15Z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7z"/></symbol>
+      <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 5c4-1 7 0 9 3 2-3 5-4 9-3v15c-4-1-7 0-9 2-2-2-5-3-9-2zM12 8v14"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 4h7v7m0-7-9 9M9 4H4v16h16v-5"/></symbol>
+    </defs>
+  </svg>
+  <div class="environment" aria-hidden="true">
+    <video id="scene-video" autoplay muted loop playsinline preload="metadata" poster="../../v2/media/den-hero-poster.webp">
+      <source src="../../v2/media/den-hero.mp4" type="video/mp4">
+    </video>
+    <div class="scene-wash"></div>
+    <div class="scene-sun"></div>
+    <div class="paper-grain"></div>
+  </div>
+  <header class="top">
+    <button class="brand" data-nav="home" aria-label="Paper Den home">
+      <span class="brand-mark"><svg class="icon"><use href="#i-open"/></svg></span>
+      <span><b>Paper Den<span class="brand-dot">.</span></b><small>论文手账</small></span>
+    </button>
+    <span class="prototype-label" data-en="Design prototype" data-zh="设计原型">Design prototype</span>
+    <div class="top-actions">
+      <button class="glass optic round" id="global-search" aria-label="Global search"><svg class="icon"><use href="#i-search"/></svg><kbd>/</kbd></button>
+      <button class="glass optic round" id="language" aria-label="Switch language">中文</button>
+      <button class="glass round" id="theme-toggle" aria-label="Toggle light or dark"><svg class="icon"><use href="#i-moon"/></svg></button>
+      <button class="glass optic round shelf-toggle" data-nav="library"><svg class="icon"><use href="#i-bookmark"/></svg><span data-en="My shelf" data-zh="我的书架">My shelf</span><span id="shelf-count" class="count">0</span></button>
+    </div>
+  </header>
+  <aside class="side glass" id="sidebar" aria-label="Workspace navigation" hidden>
+    <div class="side-brand" data-en="Workspace" data-zh="研究工作区">Workspace</div>
+    <nav id="side-nav"></nav>
+    <div class="side-foot"><span class="status-dot"></span><span id="renderer-status">Glass · Adaptive</span></div>
+  </aside>
+
+  <main id="content">
+    <section id="home" class="page home">
+      <div class="hero">
+        <span class="eyebrow"><span class="tiny-line"></span><span data-en="YOUR PERSONAL READING ROOM" data-zh="你的个人阅读室">YOUR PERSONAL READING ROOM</span><span class="tiny-line"></span></span>
+        <h1><span data-en="Every answer starts" data-zh="每个答案都始于">Every answer starts</span><br><em data-en="with a question." data-zh="一个问题。">with a question.</em></h1>
+        <p data-en="Follow your curiosity into real papers, ideas and the evidence behind them." data-zh="跟随好奇心，寻找真实论文、探索观点与证据。">Follow your curiosity into real papers, ideas and the evidence behind them.</p>
+        <form id="home-search" class="search-shell glass optic">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input id="home-query" type="search" autocomplete="off" placeholder="What are you curious about?" aria-label="Search papers">
+          <button class="glass primary" type="submit"><span data-en="Find papers" data-zh="寻找论文">Find papers</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+        </form>
+        <div class="hero-links"><button class="glass chip" id="hero-ai"><svg class="icon"><use href="#i-spark"/></svg><span data-en="AI Research" data-zh="AI 研究">AI Research</span></button><button class="text-button" id="sample-query" data-en="Try AI & learning ↗" data-zh="试试 AI 与学习 ↗">Try AI & learning ↗</button></div>
+      </div>
+      <div class="field-heading">
+        <div><p class="eyebrow" data-en="THE FIELD COLLECTION" data-zh="主题藏书">THE FIELD COLLECTION</p><h2 data-en="Explore your next idea." data-zh="探索下一个灵感。">Explore your next idea.</h2></div>
+        <div class="layout-switch glass optic" id="layout-switch" role="group" aria-label="Book layout">
+          <div class="travel-lens" id="travel-lens"></div>
+          <button data-layout="orbit" aria-pressed="true" data-en="Orbit" data-zh="环绕">Orbit</button>
+          <button data-layout="shelf" aria-pressed="false" data-en="Shelf" data-zh="书架">Shelf</button>
+          <button data-layout="grid" aria-pressed="false" data-en="Grid" data-zh="网格">Grid</button>
+          <button data-layout="room" aria-pressed="false" data-en="Room" data-zh="书房">Room</button>
+        </div>
+      </div>
+      <div id="book-scene" class="book-scene" data-layout="orbit" aria-label="Interactive field volumes">
+        <div class="room-back" aria-hidden="true"></div>
+        <div id="book-stage"></div>
+        <div id="orbit-hint" class="book-hint" data-en="Drag to turn · Click a volume to open" data-zh="拖动旋转 · 点击打开书本">Drag to turn · Click a volume to open</div>
+        <div class="orbit-controls">
+          <button class="glass round" id="book-prev" aria-label="Previous book"><svg class="icon"><use href="#i-left"/></svg></button>
+          <span id="book-position">01 / 10</span>
+          <button class="glass round" id="book-next" aria-label="Next book"><svg class="icon"><use href="#i-right"/></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="research" class="page workspace" hidden>
+      <div class="page-head"><div><p class="eyebrow" data-en="RESEARCH DESK" data-zh="研究工作台">RESEARCH DESK</p><h1 data-en="Follow the evidence." data-zh="追寻证据。">Follow the evidence.</h1></div><div class="mode-switch glass" role="group" aria-label="Research mode"><button data-mode="find" aria-pressed="true" data-en="Find papers" data-zh="寻找论文">Find papers</button><button data-mode="ai" aria-pressed="false"><svg class="icon"><use href="#i-spark"/></svg><span data-en="AI Research" data-zh="AI 研究">AI Research</span></button></div></div>
+      <form id="research-search" class="search-shell glass"><svg class="icon"><use href="#i-search"/></svg><input id="research-query" type="search" autocomplete="off" placeholder="Search the preview collection" aria-label="Search research papers"><button class="glass primary" type="submit"><span data-en="Search" data-zh="搜索">Search</span><svg class="icon"><use href="#i-arrow"/></svg></button></form>
+      <div class="research-meta"><span class="status-dot"></span><span data-en="Preview collection · two real papers" data-zh="原型藏书 · 两篇真实论文">Preview collection · two real papers</span><div id="result-count"></div></div>
+      <div id="ai-panel" class="ai-panel paper" hidden></div>
+      <div id="results" class="paper-list"></div>
+    </section>
+
+    <section id="compare" class="page workspace" hidden>
+      <div class="page-head"><div><p class="eyebrow" data-en="SIDE BY SIDE" data-zh="并排对比">SIDE BY SIDE</p><h1 data-en="Read across papers." data-zh="对照阅读论文。">Read across papers.</h1></div><button class="glass" data-nav="research" data-en="Choose papers" data-zh="选择论文">Choose papers</button></div>
+      <div id="comparison" class="comparison"></div>
+    </section>
+    <section id="library" class="page workspace" hidden>
+      <div class="page-head"><div><p class="eyebrow" data-en="YOUR COLLECTION" data-zh="个人收藏">YOUR COLLECTION</p><h1 data-en="A shelf that remembers." data-zh="让书架记住你的发现。">A shelf that remembers.</h1></div><button class="glass" data-nav="research"><svg class="icon"><use href="#i-search"/></svg><span data-en="Find papers" data-zh="寻找论文">Find papers</span></button></div>
+      <div id="library-list" class="paper-list"></div>
+    </section>
+    <section id="settings" class="page workspace" hidden>
+      <div class="page-head"><div><p class="eyebrow" data-en="MAKE IT YOURS" data-zh="个性设置">MAKE IT YOURS</p><h1 data-en="Preferences." data-zh="设置。">Preferences.</h1></div><button class="glass" data-nav="home" data-en="Preview home ↗" data-zh="预览首页 ↗">Preview home ↗</button></div>
+      <div class="settings-grid">
+        <section class="paper setting-panel"><h2 data-en="Appearance" data-zh="外观">Appearance</h2>
+          <label data-en="Interface" data-zh="界面风格">Interface</label>
+          <div class="choice-row"><button class="choice glass" data-interface="glass"><span class="choice-sample glass-sample"></span><b>Liquid Glass</b><small data-en="Living transparency" data-zh="动态透明玻璃">Living transparency</small></button><button class="choice glass" data-interface="classic"><span class="choice-sample classic-sample"></span><b>Classic</b><small data-en="Original paper look" data-zh="经典纸张风格">Original paper look</small></button></div>
+          <label data-en="Theme" data-zh="主题">Theme</label><div class="segment glass" id="theme-options"><button data-theme="auto" data-en="Auto" data-zh="自动">Auto</button><button data-theme="light" data-en="Light" data-zh="浅色">Light</button><button data-theme="dark" data-en="Dark" data-zh="深色">Dark</button></div>
+          <label data-en="Ambient light" data-zh="环境光">Ambient light</label><div class="segment glass wrap" id="ambient-options"><button data-ambient="auto" data-en="Auto" data-zh="自动">Auto</button><button data-ambient="morning" data-en="Morning" data-zh="晨光">Morning</button><button data-ambient="golden" data-en="Golden hour" data-zh="暖阳">Golden hour</button><button data-ambient="night" data-en="Night" data-zh="夜晚">Night</button></div>
+          <label data-en="Interface language" data-zh="界面语言">Interface language</label><div class="segment glass"><button data-lang="en">English</button><button data-lang="zh">中文</button></div>
+        </section>
+        <section class="paper setting-panel"><h2 data-en="Glass quality" data-zh="玻璃画质">Glass quality</h2>
+          <div class="quality-preview" id="quality-preview"><div class="quality-lines"></div><button class="glass optic quality-lens" data-en="Liquid lens" data-zh="液态透镜">Liquid lens</button></div>
+          <div class="quality-options" id="quality-options"></div><p class="micro" id="quality-detail" role="status"></p>
+        </section>
+        <section class="paper setting-panel ai-config"><div class="panel-heading"><h2>AI Research · BYOK</h2><span class="tag" data-en="Prototype" data-zh="原型">Prototype</span></div>
+          <p data-en="Choose your own provider. Standard paper search remains free." data-zh="选择自己的模型供应商，基础论文搜索保持免费。">Choose your own provider. Standard paper search remains free.</p>
+          <label for="provider" data-en="Provider" data-zh="供应商">Provider</label><select id="provider"><option value="openai">OpenAI</option><option value="gemini">Gemini</option><option value="ollama">Ollama (local)</option><option value="compatible">OpenAI-compatible</option></select>
+          <label for="provider-model" data-en="Model" data-zh="模型">Model</label><input id="provider-model" placeholder="Model identifier">
+          <label for="provider-url" data-en="Base URL" data-zh="API 地址">Base URL</label><input id="provider-url" placeholder="Endpoint" type="url">
+          <label for="provider-key">API Key</label><input id="provider-key" placeholder="Not required for prototype" disabled>
+          <label class="check-row"><input id="remember-key" type="checkbox"><span data-en="Remember API key (planned, opt-in)" data-zh="记住 API Key（正式版可选）">Remember API key (planned, opt-in)</span></label>
+          <button id="connect-preview" class="glass primary" data-en="Preview configuration" data-zh="预览连接配置">Preview configuration</button><p class="micro" id="connect-status" aria-live="polite" data-en="No credentials are accepted, stored or transmitted by this prototype." data-zh="此原型不会接收、保存或传输任何密钥。">No credentials are accepted, stored or transmitted by this prototype.</p>
+        </section>
+      </div>
+    </section>
+  </main>
+  <nav class="dock glass optic" id="dock" aria-label="Main navigation"></nav>
+  <dialog id="dialog" class="dialog"><div id="dialog-inner"></div></dialog>
+  <div id="toast" class="toast glass" role="status" hidden></div>
+  <script src="volumes.js"></script>
+  <script src="prototype.js"></script>
+  <script src="optics.js"></script>
+</body>
+</html>
