@@ -1,5 +1,6 @@
 """Run the local demo and open the browser after Uvicorn starts listening."""
 import argparse
+import os
 from threading import Thread
 import webbrowser
 
@@ -21,6 +22,8 @@ class LocalServer(uvicorn.Server):
         await super().startup(sockets=sockets)
         if self.started:
             url = f"http://127.0.0.1:{self.config.port}/"
+            if os.environ.get("PAPER_DEN_START_VIEW") == "library":
+                url += "#/library"
             print(f"Paper Den is ready at {url}", flush=True)
             Thread(target=open_browser, args=(url,), daemon=True).start()
 

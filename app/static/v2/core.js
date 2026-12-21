@@ -130,7 +130,7 @@
       "months": "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec"
     },
     zh: {
-      "nav.finder": "找论文", "nav.compare": "对读", "nav.library": "资料库", "nav.prefs": "偏好",
+      "nav.finder": "找论文", "nav.compare": "对读", "nav.library": "图书馆", "nav.prefs": "偏好",
       "brand.cn": "论文手账", "brand.en": "Paper Den",
       "shelf.my": "我的书架",
       "home.searchLabel": "搜索论文或主题", "home.searchPlaceholder": "搜索论文或主题…",

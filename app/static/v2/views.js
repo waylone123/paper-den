@@ -1062,7 +1062,8 @@
   // Library
   // ------------------------------------------------------------------
   V.renderLibrary = function () {
-    const root = $("#view-library"); if (!root) return;
+    const root = $("#den-list"); if (!root) return;
+    PD.studio.render();
     const lib = PD.state.library || { papers: [], collections: [], comparisons: [], searches: [], count: 0 };
     const zh = PD.state.lang === "zh";
     const filter = PD.state.libCollection || "all";

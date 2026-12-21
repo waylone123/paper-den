@@ -28,6 +28,7 @@
     ["find", "compare", "library", "preferences"].forEach((v) => { const el = $("#view-" + v); if (el) el.hidden = v !== view; });
     document.body.dataset.view = view;
     PD.state.view = view;
+    if (view !== "library") PD.studio.leave();
     setNav(view);
   }
   function closeHomeOverlays() {
@@ -72,6 +73,7 @@
     try {
       const data = await PD.api("/library");
       PD.state.library = data;
+      if (PD.state.view === "library") PD.studio.refresh();
       PD.state.savedIds = new Set((data.papers || []).map((p) => p.paper_id));
       V.remember((data.papers || []).map((p) => p.paper));
       if (PD.homeEngine && PD.homeEngine.shelfCount) PD.homeEngine.shelfCount(PD.state.savedIds.size);
