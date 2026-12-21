@@ -10,7 +10,7 @@
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const mediaDark = matchMedia("(prefers-color-scheme: dark)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const key = "paper-den-v3-design-prototype";
+  const key = "paper-den-v31-design-prototype";
   let cached = {};
   try { cached = JSON.parse(localStorage.getItem(key) || "{}"); } catch { /* storage optional */ }
   const allowed = (v, options, fallback) => options.includes(v) ? v : fallback;
@@ -30,7 +30,7 @@
   const name = v => v.title[prefs.lang];
   const navs = [
     ["home","home","Home","首页"],["research","search","Research","研究"],
-    ["compare","compare","Compare","对比"],["library","shelf","Library","收藏"],["settings","settings","Settings","设置"]
+    ["compare","compare","Compare","对比"],["library","shelf","Library","收藏"],["notebook","open","Notebook","手账"],["settings","settings","Settings","设置"]
   ];
   const papers = [
     {id:"kestin",color:"#3e6351",year:2025,kind:"Journal article",kindZH:"期刊论文",source:"Scientific Reports",author:"Greg Kestin et al.",
@@ -94,42 +94,11 @@
   function renderBooks(){
     const stage=$("#book-stage");
     stage.innerHTML=volumes.map((v,i) =>
-      '<button class="book" type="button" data-volume="'+i+'" aria-label="'+esc(name(v))+'" style="'+coverVars(v)+'"><span class="book-box"><span class="book-back"></span><span class="book-spine"></span><span class="book-pages"></span><span class="book-cover">'+cover(v)+'</span></span></button>').join("");
+      '<button class="book" type="button" data-volume="'+i+'" aria-label="'+esc(name(v))+'" style="'+coverVars(v)+'"><span class="book-box"><span class="book-back"></span><span class="book-spine"></span><span class="book-pages"></span><span class="book-first-page"><b>'+esc(name(v))+'</b><small>'+esc(v.desc[prefs.lang])+'</small></span><span class="book-cover">'+cover(v)+'</span></span></button>').join("");
     layoutBooks();
   }
-  const wrap = (v,n) => ((v%n)+n)%n;
-  function layoutBooks(){
-    const scene=$("#book-scene");
-    if(!scene.clientWidth) return;
-    const books=$$("#book-stage .book");
-    const n=books.length, width=scene.clientWidth, height=scene.clientHeight;
-    const selected=wrap(Math.round(state.angle),n);
-    const w=books[0]?.offsetWidth || 140, h=books[0]?.offsetHeight || 190;
-    books.forEach((book,i)=>{
-      let x=0,y=0,z=0,r=0,t=0,s=1,opacity=1,zi=i+1;
-      const d=wrap(i-state.angle+n/2,n)-n/2;
-      const a=d*2*Math.PI/n;
-      if(state.layout==="orbit"){
-        const front=Math.cos(a);
-        const rx=Math.max(58,Math.min(width/2-w*.60,440));
-        x=Math.sin(a)*rx; y=-35+front*20;
-        z=front*80; r=-Math.sin(a)*25; t=Math.sin(a)*8;
-        s=.72+(front+1)*.15; opacity=.77+(front+1)*.115; zi=Math.round(80+(front+1)*35);
-      } else if(state.layout==="shelf"){
-        const gap=Math.min(w*.90,(width-w*.94)/6);
-        x=d*gap; y=-29-Math.max(0,1-Math.abs(d))*13;
-        z=Math.max(-95,65-Math.abs(d)*24); r=d*9; t=0; s=Math.max(.71,1-Math.abs(d)*.048); zi=100-Math.round(Math.abs(d)*10);
-        opacity=Math.abs(x)>width/2+w*.2?0:1;
-      }else if(state.layout==="room"){
-        const col=i%5,row=Math.floor(i/5);
-        x=(col-2)*Math.min(w*1.35,(width-w-28)/4);y=row===0?-h/2-12:height/2-h/2-23;
-        z=8;r=-5;t=0;s=1;zi=row*5+col+1;
-      }
-      for(const [prop,val] of Object.entries({"--bx":x+"px","--by":y+"px","--bz":z+"px","--br":r+"deg","--bt":t+"deg","--bs":s,"--bo":opacity,"--zi":zi}))book.style.setProperty(prop,val);
-      book.setAttribute("aria-current",String(i===selected));
-    });
-    $("#book-position").textContent=String(selected+1).padStart(2,"0")+" / "+String(n).padStart(2,"0");
-  }
+  const bookMotion=window.DenBookMotion({state,reduced});
+  function layoutBooks(){bookMotion.refresh();}
   function syncLens(){
     const active=$("#layout-switch [aria-pressed=true]");
     if(!active||!active.offsetWidth)return;
@@ -137,29 +106,11 @@
   }
   function setLayout(value){
     if(!["orbit","shelf","grid","room"].includes(value))return;
-    state.layout=value;$("#book-scene").dataset.layout=value;
+    state.layout=value;$("#book-scene").dataset.layout=value;document.body.dataset.homeLayout=value;
     $$("[data-layout]").filter(el=>el.tagName==="BUTTON").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.layout===value)));
     requestAnimationFrame(()=>{layoutBooks();syncLens();dispatchScene()});
   }
-  function rotate(delta){state.angle+=delta;layoutBooks()}
-  let drag=null, suppressClick=false;
-  const scene=$("#book-scene");
-  scene.addEventListener("pointerdown",e=>{
-    if(!["orbit","shelf"].includes(state.layout)||e.button!==0||e.target.closest(".orbit-controls"))return;
-    suppressClick=false;drag={x:e.clientX,y:e.clientY,angle:state.angle,id:e.pointerId,active:false};
-  });
-  scene.addEventListener("pointermove",e=>{
-    if(!drag||drag.id!==e.pointerId)return;
-    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-    if(!drag.active&&Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)){drag.active=true;scene.classList.add("dragging");try{scene.setPointerCapture(e.pointerId)}catch{}}
-    if(drag.active){state.angle=drag.angle-dx/85;layoutBooks()}
-  });
-  function stopDrag(e){
-    if(!drag||drag.id!==e.pointerId)return;
-    if(drag.active){suppressClick=true;state.angle=Math.round(state.angle);scene.classList.remove("dragging");layoutBooks();setTimeout(()=>suppressClick=false,100)}
-    drag=null;
-  }
-  scene.addEventListener("pointerup",stopDrag);scene.addEventListener("pointercancel",stopDrag);scene.addEventListener("lostpointercapture",stopDrag);
+  function rotate(delta){bookMotion.rotate(delta)}
   $("#book-prev").addEventListener("click",()=>rotate(-1));$("#book-next").addEventListener("click",()=>rotate(1));
   window.addEventListener("resize",()=>{layoutBooks();syncLens()});if(document.fonts)document.fonts.ready.then(()=>{layoutBooks();syncLens()});
   const dialog=$("#dialog");
@@ -182,7 +133,7 @@
   }
   function openPaper(id){
     const p=paperById(id);if(!p)return;
-    openDialog('<div class="dialog-body"><div class="dialog-head"><div><p class="eyebrow">'+esc(p.source)+' · '+p.year+'</p><h2>'+esc(p.title)+'</h2></div>'+closeBtn()+'</div><p>'+esc(p.author)+' · '+esc(en(p.kind,p.kindZH))+'</p><h3>'+en("Quick read","论文速读")+'</h3><p>'+esc(paperSummary(p))+'</p><div class="detail-grid">'+evidenceHTML(p)+'</div><div class="paper-actions"><button class="glass primary" data-save="'+p.id+'" aria-pressed="'+state.saved.has(p.id)+'">'+icon(state.saved.has(p.id)?"check":"bookmark")+'<span>'+en(state.saved.has(p.id)?"Saved":"Save to shelf",state.saved.has(p.id)?"已收藏":"收藏")+'</span></button><button class="glass" data-compare="'+p.id+'">'+icon("compare")+en("Compare","对比")+'</button><a class="glass source-link" href="'+p.url+'" target="_blank" rel="noopener noreferrer">'+en("Original paper","原论文")+' '+icon("external")+'</a></div><p class="micro">'+en("Design preview · paraphrased from the linked paper abstract.","设计预览 · 摘要由链接论文改述。")+'</p></div>');
+    openDialog('<div class="dialog-body"><div class="dialog-head"><div><p class="eyebrow">'+esc(p.source)+' · '+p.year+'</p><h2>'+esc(p.title)+'</h2></div>'+closeBtn()+'</div><p>'+esc(p.author)+' · '+esc(en(p.kind,p.kindZH))+'</p><h3>'+en("Quick read","论文速读")+'</h3><p>'+esc(paperSummary(p))+'</p><div class="detail-grid">'+evidenceHTML(p)+'</div><div class="paper-actions"><button class="glass primary" data-save="'+p.id+'" aria-pressed="'+state.saved.has(p.id)+'">'+icon(state.saved.has(p.id)?"check":"bookmark")+'<span>'+en(state.saved.has(p.id)?"Saved":"Save to shelf",state.saved.has(p.id)?"已收藏":"收藏")+'</span></button><button class="glass" data-notebook-add="'+p.id+'">'+icon("open")+en("Notebook","手账")+'</button><button class="glass" data-compare="'+p.id+'">'+icon("compare")+en("Compare","对比")+'</button><a class="glass source-link" href="'+p.url+'" target="_blank" rel="noopener noreferrer">'+en("Original paper","原论文")+' '+icon("external")+'</a></div><p class="micro">'+en("Design preview · paraphrased from the linked paper abstract.","设计预览 · 摘要由链接论文改述。")+'</p></div>');
   }
   function openSpotlight(){
     openDialog('<div class="dialog-body"><div class="dialog-head"><h2>'+en("What are you curious about?","你对什么感到好奇？")+'</h2>'+closeBtn()+'</div><form id="spotlight-form" class="spotlight-form"><input id="spotlight-query" type="search" placeholder="'+en("Search the paper collection","搜索论文")+'" aria-label="'+en("Global search","全局搜索")+'"><button class="glass primary" type="submit">'+icon("search")+en("Find","搜索")+'</button></form><p class="eyebrow">'+en("Quick directions","快速方向")+'</p><div class="prompt-list">'+volumes.slice(0,4).map((v,i)=>'<button data-volume-prompt="'+i+',0">'+esc(name(v))+' '+icon("arrow")+'</button>').join("")+'</div></div>');
@@ -199,7 +150,7 @@
     return papers.filter(p=>(p.title+" "+p.author+" "+p.source).toLowerCase().includes(q));
   }
   function card(p,withNote=false){
-    return '<article class="paper paper-card"><div class="paper-mini" style="--pc:'+p.color+'">'+icon("open")+'</div><div class="paper-content"><div class="paper-topline"><span class="tag">'+esc(en(p.kind,p.kindZH))+'</span><span>'+esc(p.source)+' · '+p.year+' · '+esc(p.author)+'</span></div><button class="paper-title" data-paper="'+p.id+'">'+esc(p.title)+'</button><p>'+esc(paperSummary(p))+'</p><div class="paper-actions"><button class="glass" data-save="'+p.id+'" aria-pressed="'+state.saved.has(p.id)+'">'+icon(state.saved.has(p.id)?"check":"bookmark")+en(state.saved.has(p.id)?"Saved":"Save",state.saved.has(p.id)?"已收藏":"收藏")+'</button><button class="glass" data-compare="'+p.id+'">'+icon("compare")+en("Compare","对比")+'</button><a href="'+p.url+'" target="_blank" rel="noopener noreferrer">'+en("Source","来源")+' '+icon("external")+'</a></div>'+(withNote?'<label class="note-label">'+en("Your note","我的笔记")+'<textarea rows="2" data-note="'+p.id+'" placeholder="'+en("Add a note…","添加笔记…")+'">'+esc(state.notes[p.id]||"")+'</textarea></label>':'')+'</div></article>';
+    return '<article class="paper paper-card"><div class="paper-mini" style="--pc:'+p.color+'">'+icon("open")+'</div><div class="paper-content"><div class="paper-topline"><span class="tag">'+esc(en(p.kind,p.kindZH))+'</span><span>'+esc(p.source)+' · '+p.year+' · '+esc(p.author)+'</span></div><button class="paper-title" data-paper="'+p.id+'">'+esc(p.title)+'</button><p>'+esc(paperSummary(p))+'</p><div class="paper-actions"><button class="glass" data-save="'+p.id+'" aria-pressed="'+state.saved.has(p.id)+'">'+icon(state.saved.has(p.id)?"check":"bookmark")+en(state.saved.has(p.id)?"Saved":"Save",state.saved.has(p.id)?"已收藏":"收藏")+'</button><button class="glass" data-notebook-add="'+p.id+'">'+icon("open")+en("Notebook","手账")+'</button><button class="glass" data-compare="'+p.id+'">'+icon("compare")+en("Compare","对比")+'</button><a href="'+p.url+'" target="_blank" rel="noopener noreferrer">'+en("Source","来源")+' '+icon("external")+'</a></div>'+(withNote?'<label class="note-label">'+en("Your note","我的笔记")+'<textarea rows="2" data-note="'+p.id+'" placeholder="'+en("Add a note…","添加笔记…")+'">'+esc(state.notes[p.id]||"")+'</textarea></label>':'')+'</div></article>';
   }
   function renderResults(){
     const items=matching();$("#result-count").textContent=items.length+en(" results"," 篇结果");
@@ -224,11 +175,12 @@
     $("#shelf-count").textContent=saved.length;
     $("#library-list").innerHTML=saved.length?saved.map(p=>card(p,true)).join(""):'<div class="paper empty"><h2>'+en("Your shelf is waiting.","书架等待你的第一篇论文。")+'</h2><p>'+en("Save a paper from the research desk and keep your own reading notes.","从研究工作台收藏论文，并保存自己的阅读笔记。")+'</p><button class="glass primary" data-nav="research">'+en("Explore papers","探索论文")+' '+icon("arrow")+'</button></div>';
   }
-  function toggleSave(id){
+  function toggleSave(id,source){
     if(!paperById(id))return;
     const added=!state.saved.has(id);
+    if(added)window.DEN_experience?.flyBook(id,source?.getBoundingClientRect());
     if(added)state.saved.add(id);else state.saved.delete(id);
-    saveState();renderResults();renderLibrary();renderNav();
+    saveState();renderResults();renderLibrary();renderNav();dispatchScene();
     if(dialog.open){
       const b=dialog.querySelector("[data-save]");
       if(b&&b.dataset.save===id){b.setAttribute("aria-pressed",String(added));b.innerHTML=icon(added?"check":"bookmark")+"<span>"+en(added?"Saved":"Save to shelf",added?"已收藏":"收藏")+"</span>"}
@@ -266,13 +218,13 @@
     const b=e.target.closest("button");if(!b)return;
     const d=b.dataset;
     if(d.close!==undefined){closeDialog();return}
-    if(d.volume!==undefined){if(!suppressClick)openVolume(Number(d.volume));return}
+    if(d.volume!==undefined){if(!bookMotion.suppressed())openVolume(Number(d.volume));return}
     if(d.volumePrompt!==undefined){const [i,j]=d.volumePrompt.split(",").map(Number);search(volumes[i].prompts[prefs.lang][j],"find");return}
     if(d.nav){closeDialog();showPage(d.nav);return}
     if(d.layout){setLayout(d.layout);return}
     if(d.mode){state.mode=d.mode;renderResults();return}
     if(d.paper){openPaper(d.paper);return}
-    if(d.save){toggleSave(d.save);return}
+    if(d.save){toggleSave(d.save,b);return}
     if(d.compare){state.compare=[d.compare,papers.find(p=>p.id!==d.compare).id];closeDialog();showPage("compare");return}
     if(d.demoSearch!==undefined){search(sample(),state.mode);return}
     if(d.interface){prefs.interface=d.interface;applyPrefs();return}
@@ -319,6 +271,6 @@
     if(next!==lit){lit?.style.removeProperty("--light-x");lit?.style.removeProperty("--light-y");lit=next}
     if(lit){px=e.clientX;py=e.clientY;if(!frame)frame=requestAnimationFrame(highlight)}
   },{passive:true});
-  window.DEN={prefs,state,updateQualityStatus,dispatchScene,reduced};
+  window.DEN={prefs,state,updateQualityStatus,dispatchScene,reduced,papers,paperById,en,esc,icon,showPage,openPaper,toast,closeDialog,cover,volumes,name,coverVars,saveState};
   translate();applyPrefs();showPage("home",false);
 })();
