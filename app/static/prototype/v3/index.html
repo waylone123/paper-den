@@ -4,10 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Paper Den v3 — Design prototype</title>
+  <title>Paper Den v3.2 — Aero Library</title>
   <link rel="stylesheet" href="prototype.css">
+  <link rel="stylesheet" href="experience.css">
+  <link rel="stylesheet" href="aero.css">
 </head>
-<body data-page="home">
+<body data-page="home" data-home-layout="orbit">
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs id="optic-defs">
       <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
@@ -59,7 +61,7 @@
     <section id="home" class="page home">
       <div class="hero">
         <span class="eyebrow"><span class="tiny-line"></span><span data-en="YOUR PERSONAL READING ROOM" data-zh="你的个人阅读室">YOUR PERSONAL READING ROOM</span><span class="tiny-line"></span></span>
-        <h1><span data-en="Every answer starts" data-zh="每个答案都始于">Every answer starts</span><br><em data-en="with a question." data-zh="一个问题。">with a question.</em></h1>
+        <h1><button type="button" id="mini-volume" class="mini-volume" aria-label="Shuffle field volumes"></button><span data-en="Every answer starts" data-zh="每个答案都始于">Every answer starts</span><br><em data-en="with a question." data-zh="一个问题。">with a question.</em></h1>
         <p data-en="Follow your curiosity into real papers, ideas and the evidence behind them." data-zh="跟随好奇心，寻找真实论文、探索观点与证据。">Follow your curiosity into real papers, ideas and the evidence behind them.</p>
         <form id="home-search" class="search-shell glass optic">
           <svg class="icon"><use href="#i-search"/></svg>
@@ -73,7 +75,7 @@
         <div class="layout-switch glass optic" id="layout-switch" role="group" aria-label="Book layout">
           <div class="travel-lens" id="travel-lens"></div>
           <button data-layout="orbit" aria-pressed="true" data-en="Orbit" data-zh="环绕">Orbit</button>
-          <button data-layout="shelf" aria-pressed="false" data-en="Shelf" data-zh="书架">Shelf</button>
+          <button data-layout="shelf" aria-pressed="false" data-en="Wave shelf" data-zh="波浪书架">Wave shelf</button>
           <button data-layout="grid" aria-pressed="false" data-en="Grid" data-zh="网格">Grid</button>
           <button data-layout="room" aria-pressed="false" data-en="Room" data-zh="书房">Room</button>
         </div>
@@ -103,8 +105,13 @@
       <div id="comparison" class="comparison"></div>
     </section>
     <section id="library" class="page workspace" hidden>
-      <div class="page-head"><div><p class="eyebrow" data-en="YOUR COLLECTION" data-zh="个人收藏">YOUR COLLECTION</p><h1 data-en="A shelf that remembers." data-zh="让书架记住你的发现。">A shelf that remembers.</h1></div><button class="glass" data-nav="research"><svg class="icon"><use href="#i-search"/></svg><span data-en="Find papers" data-zh="寻找论文">Find papers</span></button></div>
-      <div id="library-list" class="paper-list"></div>
+      <div class="page-head aero-head"><div><h1 data-en="My Library" data-zh="我的图书馆">My Library</h1></div><button class="glass" data-nav="research"><svg class="icon"><use href="#i-search"/></svg><span data-en="Find papers" data-zh="寻找论文">Find papers</span></button></div>
+      <div class="segment glass room-switch" role="group" aria-label="Library view"><button data-library-view="room" data-en="Guided" data-zh="沉浸导览">Guided</button><button data-library-view="free" data-en="Explore" data-zh="自由探索">Explore</button><button data-library-view="grid" data-en="List" data-zh="列表">List</button></div>
+      <div id="library-room"></div><div id="library-list" class="paper-list" hidden></div>
+    </section>
+    <section id="notebook" class="page workspace" hidden>
+      <div class="page-head"><div><h1 data-en="My notebook." data-zh="我的研究手账。">My notebook.</h1></div><div class="segment glass" role="group" aria-label="Notebook mode"><button data-notebook-mode="journal" data-en="Journal" data-zh="手账">Journal</button><button data-notebook-mode="evidence" data-en="Evidence" data-zh="证据">Evidence</button><button data-notebook-mode="map" data-en="Map" data-zh="知识地图">Map</button></div></div>
+      <div id="notebook-content"></div>
     </section>
     <section id="settings" class="page workspace" hidden>
       <div class="page-head"><div><p class="eyebrow" data-en="MAKE IT YOURS" data-zh="个性设置">MAKE IT YOURS</p><h1 data-en="Preferences." data-zh="设置。">Preferences.</h1></div><button class="glass" data-nav="home" data-en="Preview home ↗" data-zh="预览首页 ↗">Preview home ↗</button></div>
@@ -120,6 +127,7 @@
           <div class="quality-preview" id="quality-preview"><div class="quality-lines"></div><button class="glass optic quality-lens" data-en="Liquid lens" data-zh="液态透镜">Liquid lens</button></div>
           <div class="quality-options" id="quality-options"></div><p class="micro" id="quality-detail" role="status"></p>
         </section>
+        <section class="paper setting-panel"><h2 data-en="Pointer" data-zh="鼠标交互">Pointer</h2><div class="segment glass"><button data-pointer="adaptive" data-en="Adaptive" data-zh="自适应">Adaptive</button><button data-pointer="classic" data-en="Classic" data-zh="圆形">Classic</button><button data-pointer="native" data-en="Native" data-zh="系统">Native</button></div><label class="check-row"><input type="checkbox" id="pointer-particles"><span data-en="Subtle ink particles" data-zh="轻微墨迹粒子">Subtle ink particles</span></label></section>
         <section class="paper setting-panel ai-config"><div class="panel-heading"><h2>AI Research · BYOK</h2><span class="tag" data-en="Prototype" data-zh="原型">Prototype</span></div>
           <p data-en="Choose your own provider. Standard paper search remains free." data-zh="选择自己的模型供应商，基础论文搜索保持免费。">Choose your own provider. Standard paper search remains free.</p>
           <label for="provider" data-en="Provider" data-zh="供应商">Provider</label><select id="provider"><option value="openai">OpenAI</option><option value="gemini">Gemini</option><option value="ollama">Ollama (local)</option><option value="compatible">OpenAI-compatible</option></select>
@@ -136,7 +144,10 @@
   <dialog id="dialog" class="dialog"><div id="dialog-inner"></div></dialog>
   <div id="toast" class="toast glass" role="status" hidden></div>
   <script src="volumes.js"></script>
+  <script src="book-motion.js"></script>
   <script src="prototype.js"></script>
+  <script src="aero-room.js"></script>
+  <script src="experience.js"></script>
   <script src="optics.js"></script>
 </body>
 </html>
