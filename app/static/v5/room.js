@@ -16,8 +16,9 @@
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(35, 1, 0.5, 60);
-  camera.position.set(8.9, 8.75, 13.8);
-  camera.lookAt(-0.22, 1.78, -0.53);
+  camera.position.set(8.55, 8.18, 14.1);
+  camera.lookAt(-0.22, 1.85, -0.53);
+  scene.fog = new T.FogExp2(0xbbe8ff, 0.011);
   let seed = 726;
   function rand() {
     seed = (seed * 16807) % 2147483647;
@@ -67,12 +68,12 @@
       bumpMap: weave,
       bumpScale: 0.006,
       roughness,
-      clearcoat: 0.05,
+      clearcoat: 0,
       sheen: 0.26,
     });
   }
   const white = mat(0xf7fcff),
-    blue = mat(0x0752b8),
+    blue = mat(0x0148b9),
     lime = textile(0xb6db2d, 0.5, 3),
     aqua = mat(0x4fb3f6),
     silver = mat(0xe5f6ff, {
@@ -179,16 +180,10 @@
   }
   const glow = new T.MeshBasicMaterial({ color: 0xeaffff });
   scene.add(new T.HemisphereLight(0xfffaff, 0xe3f3ff, 1.03));
-  const light = place(
-    scene,
-    new T.DirectionalLight(0xfff8e9, 1.45),
-    -1,
-    12,
-    -6,
-  );
+  const light = place(scene, new T.DirectionalLight(0xfff6d9, 1.52), -4, 8, -9);
   light.shadow.radius = 4;
   place(scene, new T.DirectionalLight(0xe0f5ff, 0.4), 7, 5, 7);
-  place(scene, new T.PointLight(0x99dfff, 4.2, 6, 2), -1, 3.4, -4);
+  place(scene, new T.PointLight(0xa7edff, 5.8, 6, 2), -1, 3.4, -4);
   place(scene, new T.PointLight(0xb5e8ff, 2.8, 5, 2), -4, 3.3, 0.36);
   light.castShadow = true;
   Object.assign(light.shadow.camera, {
@@ -229,6 +224,15 @@
       c.drawImage(skyPhoto, 0, 0, w, meadow ? 501 : h);
       if (meadow) {
         c.save();
+        // A pale day moon, fading behind the horizon.
+        const moon = c.createRadialGradient(1080, 146, 3, 1210, 276, 232);
+        moon.addColorStop(0, "#fffef0eb");
+        moon.addColorStop(0.69, "#ddfaff85");
+        moon.addColorStop(1, "#ccfaff1f");
+        c.fillStyle = moon;
+        c.beginPath();
+        c.arc(1165, 243, 182, 0, tau);
+        c.fill();
         c.translate(0, 303);
         c.fillStyle = gradient(c, 131, "#c6e3ff00", "#c6e3ff");
         c.fillRect(0, 0, w, 131);
@@ -243,6 +247,8 @@
         c.fillStyle = gradient(c, 105, "#bfe6ff", "#e3f5ff00");
         c.translate(0, 421);
         c.fillRect(0, 0, w, 105);
+        c.fillStyle = gradient(c, 175, "#e7f5ffaf", "#f8ffef00");
+        c.fillRect(0, 0, w, 175);
         c.restore();
         for (let [x, y, s] of [
           [530, 259, 1.13],
@@ -341,6 +347,34 @@
       2,
     );
   picture(north, skyMap, 4.34, 2.65, 0.1, 2.58, 4.2, 0.51);
+  // Opal lighting alcoves above the window and at the shelving return.
+  const cove = texture(32, 256, (c, w, h) => {
+    c.fillStyle = gradient(
+      c,
+      h,
+      "#56bdff00",
+      "#68caff44",
+      "#9fe8ff88",
+      "#efffffef",
+    );
+    c.fillRect(0, 0, w, h);
+  });
+  for (const wall of [west, north]) {
+    const band = mesh(
+      wall,
+      new T.PlaneGeometry(20, 1.15),
+      new T.MeshBasicMaterial({
+        map: cove,
+        transparent: true,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }),
+      0,
+      5.91,
+      0.1,
+    );
+    band.material.opacity = 0.55;
+  }
   const halo = group(room, -2.2, 5.63, -3.17);
   for (let x of [-3.28, -1.1]) disk(room, silver, x, 7, -3.19, 0.014, 2.73);
   halo.rotation.x = 0.15;
@@ -498,37 +532,62 @@
   panel(chair, mint, 0, 1.38, 0.48, 1.35, 1.32, 0.21, 0.48).rotation.x = 0.16;
   // Lounge
   const lounge = group(room, 0.25, 0, 2.15);
-  const rug = textile(0xbad954, 0.94, 2);
+  const rug = textile(0xb6da44, 0.94, 2);
   slab(lounge, rug, 0, 0.042, 0, 8.85, 0.08, 4.96, 2.47);
-  for (let i = -2; i <= 2; i++) {
-    const section = group(lounge, -0.74, 0, 0.76);
-    section.rotation.y = 0.39 * i + 0.41;
-    shadow(section, 0, -2.19, 2.38, 2.93, 0.1);
-    const seat = slab(section, lime, 0, 0.63, -2.12, 1.125, 0.48, 1.56, 0.18);
-    const back = panel(section, lime, 0, 1.01, -2.73, 1.13, 1.67, 0.46, 0.18);
-    // Bend each upholstered section along the same arc.
-    const base = slab(section, lime, 0, 0.265, -2.12, 1.135, 0.36, 1.54, 0.1);
-    for (const o of [seat, back, base]) {
-      o.geometry = o.geometry.clone();
-      const a = o.geometry.attributes.position;
-      for (let j = 0; j < a.count; j++) {
-        let v = new V()
-          .fromBufferAttribute(a, j)
-          .multiply(o.scale)
-          .applyEuler(o.rotation)
-          .add(o.position);
-        const t = v.x / 2.89;
-        v.set(-v.z * Math.sin(t), v.y, v.z * Math.cos(t))
-          .sub(o.position)
-          .applyQuaternion(o.quaternion.clone().invert())
-          .divide(o.scale);
-        a.setXYZ(j, v.x, v.y, v.z);
+  // The Blender export contains quantized vertices, cavity lighting and indices.
+  function sofa() {
+    const data = new DataView(
+      Uint8Array.from(atob(sofaData), (c) => c.charCodeAt(0)).buffer,
+    );
+    let cursor = 0;
+    const u16 = () => {
+      const n = data.getUint16(cursor, true);
+      cursor += 2;
+      return n;
+    };
+    const coord = () => {
+      const n = data.getInt16(cursor, true);
+      cursor += 2;
+      return n / 8000;
+    };
+    const fabrics = [lime.clone(), blue.clone()];
+    fabrics[0].roughness = 0.65;
+    fabrics[1].roughness = 0.32;
+    for (const f of fabrics) f.vertexColors = true;
+    while (cursor < data.byteLength) {
+      const material = fabrics[data.getUint8(cursor++)],
+        count = u16(),
+        triangles = u16();
+      const g = new T.BufferGeometry(),
+        pos = [],
+        colors = [],
+        uv = [];
+      for (let i = 0; i < count; i++) {
+        const x = coord(),
+          y = coord(),
+          z = coord(),
+          occlusion = data.getUint8(cursor++) / 255;
+        pos.push(x, y, z);
+        colors.push(occlusion, occlusion, occlusion);
+        uv.push(Math.atan2(x, -z) * 2, y + Math.hypot(x, z));
       }
-      o.geometry.computeVertexNormals();
+      for (const [key, values, size] of [
+        ["position", pos, 3],
+        ["color", colors, 3],
+        ["uv", uv, 2],
+      ])
+        g.setAttribute(key, new T.Float32BufferAttribute(values, size));
+      g.setIndex(Array.from({ length: 3 * triangles }, u16));
+      g.computeVertexNormals();
+      mesh(lounge, g, material, -0.74, 0, 0.76);
     }
-    panel(section, blue, 0, 1.35, -2.4, 0.876, 0.57, 0.34, 0.27).rotation.x =
-      -0.12;
+    for (let i = -2; i <= 2; i++) {
+      const part = group(lounge, -0.74, 0, 0.76);
+      part.rotation.y = 0.39 + 0.425 * i;
+      shadow(part, 0, -2.19, 2.6, 2.96, 0.1);
+    }
   }
+  sofa();
   const table = group(lounge, -0.24, 0, 1.23);
   shadow(table, 0, 0, 3.82, 1.79, 0.09);
   // Only tint the bevel of the glass.
@@ -597,7 +656,7 @@
   }
   const lip = ring(shell, white, 0, 0.246, 0, 0.959, 0.035);
   lip.scale.set(1.01, 1.22, 1);
-  ball(egg, blue, 0, 1.01, 0.27, 0.83, 0.222, 0.76);
+  ball(egg, textile(0x1565d8, 0.61, 2), 0, 1.01, 0.27, 0.83, 0.222, 0.76);
   ring(egg, silver, 0, 0.216, 0, 0.609, 0.031);
   ring(egg, white, 0, 0.144, 0, 0.625, 0.012);
   function plant(p, x, z, s) {
@@ -606,45 +665,142 @@
     shadow(pot, 0, 0, 1.62, 1.62);
     shadow(pot, 0, 0, 1.08, 1.08, 0.021);
     mesh(pot, new T.CylinderGeometry(0.46, 0.31, 0.76, 40), white, 0, 0.39, 0);
-    ring(pot, white, 0, 0.78, 0, 0.44, 0.052);
-    disk(pot, lime, 0, 0.77, 0, 0.412, 0.04);
-    for (let i = 0; i < 37; i++) {
-      let branch = group(pot, 0, 0.75, 0);
-      branch.rotation.y = i * 2.4;
-      const h = 0.39 + rand() * 0.85;
-      const leaf = mesh(branch, blade, greens[i % 3], 0, h * 0.87, 0.11);
-      leaf.scale.set(0.093, h, 0.036);
-      leaf.rotation.x = 0.04 + rand() * 0.82;
+    ring(pot, white, 0, 0.78, 0, 0.44, 0.036);
+    disk(pot, soil, 0, 0.765, 0, 0.414, 0.04);
+    // Arching stems and pairs of tapered leaflets, merged per planter.
+    const verts = [],
+      colors = [],
+      indices = [];
+    for (let i = 0; i < 14; i++) {
+      const az = i * 2.4,
+        reach = 0.44 + rand() * 0.81,
+        height = (2.1 - reach) * (0.89 + rand() * 0.76);
+      const axis = new V(Math.cos(az), 0, Math.sin(az)),
+        across = new V(-axis.z, 0, axis.x);
+      function point(t) {
+        return axis
+          .clone()
+          .multiplyScalar(0.085 + reach * t * t)
+          .setY(
+            0.74 + height * (1.61 * t - 0.74 * t * t) - reach * 0.42 * t ** 4,
+          );
+      }
+      function strip(a, b, c, col) {
+        const n = verts.length / 3;
+        for (const q of [a, b, c]) verts.push(...q.toArray());
+        for (const k of [0.71, 1.25, 0.95])
+          colors.push(col * 0.42 * k, col * k, col * 0.135 * k);
+        if (n > 2)
+          indices.push(
+            n - 3,
+            n - 2,
+            n,
+            n,
+            n - 2,
+            n + 1,
+            n - 2,
+            n - 1,
+            n + 1,
+            n + 1,
+            n - 1,
+            n + 2,
+          );
+      }
+      for (let j = 0; j <= 18; j++) {
+        const a = point(j / 18),
+          b = across.clone().multiplyScalar(0.013 - j * 0.00054);
+        const start = indices.length;
+        strip(a.clone().sub(b), a, a.clone().add(b), 0.27);
+        if (!j) indices.length = start;
+      }
+      for (let j = 0; j < 22; j++)
+        for (const sign of [-1, 1]) {
+          const t = 0.22 + j * 0.034,
+            a = point(t),
+            length = (0.12 + 0.27 * Math.sin(t * pi)) * (0.84 + 0.31 * rand());
+          const tint = 0.15 + 0.45 * rand();
+          for (let k = 0; k <= 6; k++) {
+            const u = k / 6;
+            const b = a
+              .clone()
+              .addScaledVector(across, sign * length * u)
+              .addScaledVector(axis, length * 0.6 * u);
+            b.y += length * (0.32 * u - 0.61 * u * u);
+            const d = point(t + 0.01)
+              .sub(a)
+              .normalize()
+              .multiplyScalar(0.033 * Math.sin(pi * u) ** 0.7);
+            const start = indices.length;
+            strip(
+              b.clone().sub(d),
+              b.clone().add(new V(0, 0.013 * Math.sin(pi * u), 0)),
+              b.clone().add(d),
+              tint * (0.68 + 0.5 * u),
+            );
+            if (!k) indices.length = start;
+          }
+        }
     }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
+    g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    mesh(pot, g, foliage, 0, 0, 0);
   }
-  const blade = new T.SphereGeometry(1, 14, 15);
-  const points = blade.attributes.position;
-  for (let i = 0; i < points.count; i++) {
-    const y = points.getY(i);
-    points.setXYZ(
-      i,
-      points.getX(i) * (1 - y * 0.62),
-      y,
-      points.getZ(i) + 10 * (y + 0.4) ** 2,
-    );
-  }
-  blade.computeVertexNormals();
-  const greens = [mat(0x378c11), mat(0x88cb16), mat(0x218445)];
-  plant(room, -4.34, 4.26, 0.84);
-  plant(room, -3.72, -3.49, 0.95);
-  plant(room, 5.56, 2.59, 0.72);
+  const foliage = mat(0xffffff, {
+    vertexColors: true,
+    side: T.DoubleSide,
+    roughness: 0.54,
+    clearcoat: 0.08,
+  });
+  const soil = mat(0x473524);
+  plant(room, -4.34, 4.26, 0.76);
+  plant(room, -3.72, -3.49, 1.13);
+  plant(room, 5.56, 2.59, 0.61);
   plant(room, 5.12, -4.27, 0.76);
+  // Small, hand-turned translucent bud vase and glass beads.
+  const profile = [
+    [0.018, 0],
+    [0.145, 0.012],
+    [0.175, 0.08],
+    [0.157, 0.27],
+    [0.088, 0.49],
+    [0.067, 0.74],
+    [0.084, 0.82],
+    [0.061, 0.83],
+    [0.047, 0.75],
+    [0.053, 0.51],
+    [0.118, 0.22],
+    [0.123, 0.06],
+    [0.018, 0.044],
+  ];
+  const vase = glass(0x189cca, 0.52);
+  fresnel(vase);
+  mesh(
+    west,
+    new T.LatheGeometry(
+      profile.map((v) => new T.Vector2(...v)),
+      42,
+    ),
+    vase,
+    2.49,
+    1.624,
+    0.63,
+  );
+  for (let i = 0; i < 3; i++)
+    ball(west, i === 1 ? lime : ice, 2.28 + i * 0.17, 1.72, 1.01, 0.088);
   // Under-cabinet light and edge-polished writing surface.
   trim(desk, 1.528, 4.74, 1.96, 0.9);
   for (const x of [-3.81, 3.81])
     for (let i = 0; i < 5; i++) {
       box(west, glow, x, 0.396 + i * 0.815, 1.444, 1.27, 0.028, 0.04, 0.01, 1);
     }
-  const bubble = glass(0x90eaff, 0.075);
+  const bubble = glass(0x90eaff, 0.048);
   fresnel(bubble);
   for (let [x, y, z, r] of [
-    [-4, 3.5, 4, 0.33],
-    [-3.6, 4, 4, 0.14],
+    [-3.4, 3.52, 4, 0.21],
+    [-3.18, 3.88, 4, 0.095],
     [-3.35, 2.86, 4, 0.21],
     [5.4, 3.22, 0.8, 0.22],
     [5.25, 4, 1, 0.11],
@@ -678,7 +834,7 @@
  for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
  reflected+=texture2D(reflection,gl_FragCoord.xy/resolution+vec2(float(i),float(j))*.0014)*.04;
  }
- outgoingLight=mix(outgoingLight,reflected.rgb,0.31*reflected.a);
+ outgoingLight=mix(outgoingLight,reflected.rgb,0.265*reflected.a);
  #include <opaque_fragment>`,
       );
     s.uniforms.resolution = { value: resolution };
@@ -744,7 +900,7 @@
     resolution.set(w, h);
     camera.aspect = w / h;
     camera.fov =
-      (2 * Math.atan(Math.max(0.286, 0.427 / camera.aspect)) * 180) / pi;
+      (2 * Math.atan(Math.max(0.293, 0.432 / camera.aspect)) * 180) / pi;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
     const hidden = scene.children.filter((o) => o.isMesh);
@@ -770,7 +926,60 @@
     ctx.drawImage(renderer.domElement, 0, 0);
     ctx.globalCompositeOperation = "screen";
     ctx.filter = "blur(" + w / 120 + "px) brightness(0.68)";
-    ctx.globalAlpha = 0.078;
+    ctx.globalAlpha = 0.11;
+    ctx.drawImage(renderer.domElement, 0, 0);
+    ctx.filter = "none";
+    // Project window light into the fixed camera, independent of aspect ratio.
+    const project = (x, y, z) => {
+      const a = new V(x, y, z).project(camera);
+      return [((a.x + 1) * w) / 2, ((1 - a.y) * h) / 2];
+    };
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha = 1;
+    const span = Math.min(w, h * 1.5);
+    function glowAt(x, y, z, r, color) {
+      const [u, v] = project(x, y, z);
+      const g = ctx.createRadialGradient(u, v, 0, u, v, r * span);
+      g.addColorStop(0, color);
+      g.addColorStop(1, "#00000000");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    glowAt(-2.2, 5.6, -3.17, 0.167, "#4cbaff34");
+    glowAt(-2.96, 2.49, -4.7, 0.31, "#ffeabc29");
+    glowAt(-3.4, 4.4, 0, 0.18, "#92ecff25");
+    const rays = document.createElement("canvas");
+    rays.width = w;
+    rays.height = h;
+    const rc = rays.getContext("2d");
+    for (const [x, width, amount] of [
+      [-4.7, 1.33, 0.11],
+      [-3.1, 0.41, 0.18],
+      [-2.5, 1.2, 0.12],
+      [-0.71, 0.25, 0.12],
+      [0.18, 1.13, 0.07],
+    ]) {
+      const a = project(x, 4.3, -4.5),
+        b = project(x + width, 4.3, -4.5);
+      const c = project(x + width + 3.8, 0, 3.7),
+        d = project(x + 3.8, 0, 3.7);
+      const g = rc.createLinearGradient(...a, ...d);
+      g.addColorStop(0, "#fffdeb");
+      g.addColorStop(1, "#fffdeb00");
+      rc.fillStyle = g;
+      rc.globalAlpha = amount;
+      rc.beginPath();
+      rc.moveTo(...a);
+      rc.lineTo(...b);
+      rc.lineTo(...c);
+      rc.lineTo(...d);
+      rc.fill();
+    }
+    ctx.filter = "blur(" + span / 96 + "px)";
+    ctx.drawImage(rays, 0, 0);
+    ctx.globalCompositeOperation = "screen";
+    ctx.filter = "blur(" + span / 36 + "px) contrast(2.4) brightness(0.65)";
+    ctx.globalAlpha = 0.065;
     ctx.drawImage(renderer.domElement, 0, 0);
   }
   let timer;
