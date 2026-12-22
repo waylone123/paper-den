@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Paper Den · 日光阅览室</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        height: 100dvh;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(#c3e4ef, #eaf5f2 50%, #d2e2dc);
+      }
+      main {
+        aspect-ratio: 16/9;
+        width: min(100vw, 177.77778dvh);
+      }
+      canvas,
+      img {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <main
+      aria-label="日光阅览室，左侧检索书架，中央阅读区，右侧窗边工作台"
+    ></main>
+    <script src="../v4/three.min.js"></script>
+    <script src="view.js"></script>
+  </body>
+</html>
