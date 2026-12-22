@@ -20,16 +20,18 @@ rand = R.random
 S.render.engine = "CYCLES"
 S.cycles.samples = int(os.getenv("SPP", "4"))
 S.cycles.use_denoising = bool(os.getenv("DENOISE"))
-S.cycles.max_bounces = 8
+S.cycles.max_bounces = 14
+S.cycles.transmission_bounces = 12
+S.cycles.transparent_max_bounces = 16
 S.cycles.diffuse_bounces = 3
-S.cycles.glossy_bounces = 3
+S.cycles.glossy_bounces = 5
 S.cycles.sample_clamp_indirect = 6
 S.render.resolution_x = int(os.getenv("W", "800"))
 S.render.resolution_y = round(S.render.resolution_x * 9 / 16)
 S.render.resolution_percentage = 100
 S.view_settings.view_transform = "AgX"
 S.view_settings.look = "AgX - Medium High Contrast"
-S.view_settings.exposure = 0
+S.view_settings.exposure = -0.155
 S.world = D.worlds.new("June")
 S.world.use_nodes = True
 W = S.world.node_tree
@@ -37,7 +39,7 @@ env = W.nodes.new("ShaderNodeTexEnvironment")
 env.image = D.images.load(str(out / "light.jpg"))
 bg = W.nodes["Background"]
 W.links.new(env.outputs[0], bg.inputs[0])
-bg.inputs[1].default_value = 0.58
+bg.inputs[1].default_value = 0.6
 zone = "Architecture"
 
 
@@ -88,8 +90,34 @@ sea = mat("Lagoon", "128aa5", 0.18, 0.38)
 silver = mat("Polished steel", "dbe7ea", 0.13, 0.94)
 ink = mat("Midnight", "102637", 0.24, 0.3)
 metal = mat("Pearl", "cedddc", 0.24, 0.54)
-glass = mat("Crystal", "cbf9ff", 0.045, 0, 1)
-mint = mat("Apple glass", "aff863", 0.11, 0, 0.73)
+
+
+def crystal(name, tint, clarity=0.98, ior=1.46, roughness=0.035):
+    m = mat(name, tint, roughness, 0, clarity)
+    n = m.node_tree
+    b = n.nodes["Principled BSDF"]
+    b.inputs["IOR"].default_value = ior
+    # Approximate transmitted sunlight for architectural glass.
+    path = n.nodes.new("ShaderNodeLightPath")
+    clear = n.nodes.new("ShaderNodeBsdfTransparent")
+    clear.inputs[0].default_value = (0.86, 0.965, 0.99, 1)
+    mix = n.nodes.new("ShaderNodeMixShader")
+    n.links.new(path.outputs["Is Shadow Ray"], mix.inputs[0])
+    n.links.new(b.outputs[0], mix.inputs[1])
+    n.links.new(clear.outputs[0], mix.inputs[2])
+    n.links.new(mix.outputs[0], n.nodes["Material Output"].inputs[0])
+    return m
+
+
+glass = crystal("Crystal", "c5f7ff")
+aqua = crystal("Aquamarine", "90edff", 0.96)
+ice = crystal("Low iron", "efffff", 1, 1.37, 0.012)
+edge = mat("Lightguide", "42e5ff", 0.1, 0.35, emit=0.75)
+film = crystal("Soap film", "f4ffff", 1, 1.415, 0.012)
+film.node_tree.nodes["Principled BSDF"].inputs[
+    "Thin Film Thickness"
+].default_value = 420
+mint = crystal("Apple glass", "bdff71", 0.935, 1.49, 0.045)
 led = mat("Cove", "ecffff", 0.3, emit=4)
 lime = mat("Citron", "a9cb44", 0.55, noise=170)
 blue = mat("Marine", "1251a4", 0.37, noise=125)
@@ -186,8 +214,8 @@ cam.data.lens = 18
 cam.data.clip_end = 200
 cam.rotation_euler = V((-0.075, 1, 0.005)).to_track_quat("-Z", "Y").to_euler()
 S.camera = cam
-light("SUN", (5, 8, 9), (-1, -0.43, -0.48), 7.4, (1, 0.92, 0.76))
-light("AREA", (0, 5, 4.62), (0, 0, -1), 90, (0.64, 0.92, 1), 4)
+light("SUN", (5, 8, 9), (-1, -0.43, -0.48), 7.8, (1, 0.95, 0.84))
+light("AREA", (0, 5, 4.13), (0, 0, -1), 60, (0.64, 0.92, 1), 4)
 light("AREA", (-1, -3, 3.1), (0, 1, -0.16), 85, (0.74, 0.91, 1), 6)
 # window walls
 floor = mat("Resin", "dbecee", 0.068)
@@ -214,13 +242,65 @@ b = ceiling.modifiers.new("Reveal", "BEVEL")
 b.width = 0.11
 b.segments = 6
 ceiling.modifiers.new("Normals", "WEIGHTED_NORMAL")
+
+
+# A low-intensity caustic pattern, distorted in world space across the cove.
+def ripples(name, base, brightness, freq):
+    surface = base.copy()
+    surface.name = name
+    nodes = surface.node_tree.nodes
+    link = surface.node_tree.links.new
+    uv = nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    warp = nodes.new("ShaderNodeTexNoise")
+    warp.inputs["Scale"].default_value = 1.28
+    warp.inputs["Detail"].default_value = 1.3
+    warp.inputs["Roughness"].default_value = 0.32
+    link(uv, warp.inputs["Vector"])
+    stretch = nodes.new("ShaderNodeVectorMath")
+    stretch.operation = "MULTIPLY"
+    stretch.inputs[1].default_value = (0.82, 1.93, 1.0)
+    link(uv, stretch.inputs[0])
+    add = nodes.new("ShaderNodeVectorMath")
+    add.operation = "ADD"
+    link(stretch.outputs[0], add.inputs[0])
+    link(warp.outputs["Color"], add.inputs[1])
+    cells = nodes.new("ShaderNodeTexVoronoi")
+    cells.feature = "DISTANCE_TO_EDGE"
+    cells.inputs["Scale"].default_value = freq
+    link(add.outputs[0], cells.inputs["Vector"])
+    fade = nodes.new("ShaderNodeMapRange")
+    fade.inputs[1].default_value = 0
+    fade.inputs[2].default_value = 0.078
+    fade.inputs[3].default_value = brightness
+    fade.inputs[4].default_value = 0
+    fade.interpolation_type = "SMOOTHERSTEP"
+    link(cells.outputs["Distance"], fade.inputs[0])
+    falloff = nodes.new("ShaderNodeMath")
+    falloff.operation = "MULTIPLY"
+    link(fade.outputs[0], falloff.inputs[0])
+    link(warp.outputs[0], falloff.inputs[1])
+    fac = nodes["Principled BSDF"].inputs
+    fac["Emission Color"].default_value = (0.49, 0.95, 1.0, 1.0)
+    link(falloff.outputs[0], fac["Emission Strength"])
+    return surface
+
+
+ceiling.data.materials[0] = ripples("Pool light", white, 0.26, 1.23)
+for item in S.objects:
+    if item.type == "MESH" and item.data.materials and item.data.materials[0] == floor:
+        item.data.materials[0] = ripples("Water glints", floor, 0.22, 1.55)
+# Laminated blue rim and a shallow glass lens set into the oculus.
+ring(aqua, (0, 6.35, 4.59), 2.56, 0.122).scale.y = 1.25
+ring(edge, (0, 6.35, 4.52), 2.47, 0.017).scale.y = 1.25
+o = pipe(ice, (0, 6.35, 4.658), (0, 6.35, 4.691), 2.514)
+o.scale.y = 1.25
 ring(led, (0, 6.35, 4.653), 2.7, 0.026).scale.y = 1.25
 for x, y, z, r in [
     (-2.9, 5.3, 3.56, 1.03),
     (-2.4, 5.67, 3.31, 0.62),
     (3.82, 7.4, 3.55, 0.84),
 ]:
-    ring(sea, (x, y, z), r, 0.026)
+    ring(aqua, (x, y, z), r, 0.068)
     ring(led, (x, y, z - 0.028), r, 0.013)
     for i in range(3):
         a = 2 * pi * i / 3
@@ -259,7 +339,13 @@ for x, y, h in [(3, 31, 7.65), (10, 42, 7), (-3, 47, 7)]:
         blade.rotation_euler.y = a
 # library
 zone = "Search"
-box(white, (-5.912, 6.9, 0.53), (0.9, 7.32, 1.04), 0.16)
+box(aqua, (-5.912, 6.9, 0.93), (0.94, 7.32, 0.22), 0.09)
+box(ice, (-5.48, 6.9, 0.52), (0.055, 7.23, 0.68))
+box(sea, (-6.174, 6.9, 0.53), (0.073, 7.23, 0.81))
+box(glass, (-5.912, 6.9, 0.48), (0.84, 7.23, 0.052))
+for y in [3.34, 4.91, 6.48, 8.05, 9.62, 10.49]:
+    box(glass, (-5.93, y, 0.51), (0.82, 0.056, 0.68))
+box(glass, (-5.91, 5.355, 2.41), (0.065, 4.02, 2.43), 0.03)
 box(sea, (-5.97, 6.9, 0.095), (0.97, 7.18, 0.135))
 box(sea, (-6.14, 5.355, 2.41), (0.22, 3.94, 2.34), 0.105)
 box(sky, (-5.995, 5.355, 2.41), (0.09, 3.8, 2.2), 0.044)
@@ -270,7 +356,7 @@ books = [
 box(ink, (-6.16, 8.94, 2.36), (0.18, 3.04, 2.94))
 for j in range(6):
     z = 1.07 + 0.54 * j
-    box(white, (-5.93, 8.94, z), (0.62, 3.08, 0.057))
+    box(aqua, (-5.93, 8.94, z), (0.62, 3.08, 0.057))
     if j == 5:
         break
     box(led, (-5.9, 8.94, z + 0.495), (0.04, 2.93, 0.012), 0.004)
@@ -285,11 +371,14 @@ for j in range(6):
             0.006,
         )
 for y in (7.41, 8.55, 9.54, 10.47):
-    box(white, (-5.92, y, 2.405), (0.64, 0.059, 2.74))
+    box(glass, (-5.92, y, 2.405), (0.64, 0.059, 2.74))
 # workstation
 zone = "Notes"
 box(mat("Weave", "6cafb1", 0.9, noise=193), (3.85, 7.32, 0.014), (3.92, 3.54, 0.028))
-box(glass, (3.93, 7.95, 0.84), (3.32, 1.18, 0.067))
+box(aqua, (3.93, 7.95, 0.84), (3.32, 1.18, 0.088))
+box(edge, (3.93, 7.36, 0.835), (3.22, 0.009, 0.009))
+for x in (2.66, 5.2):
+    box(glass, (x, 7.95, 0.433), (0.115, 1.035, 0.747), 0.054)
 for x in (2.66, 5.2):
     pipe(silver, (x, 7.95, 0.05), (x, 7.95, 0.818), 0.058)
     pipe(silver, (x, 7.95, 0.03), (x, 7.95, 0.064), 0.33)
@@ -342,7 +431,7 @@ pipe(glass, (-0.75, 4.19, 0.514), (-0.75, 4.19, 0.746), 0.087)
 # egg
 pipe(silver, (1.25, 4.76, 0.02), (1.25, 4.76, 0.092), 0.44, 0.24)
 pipe(silver, (1.25, 4.76, 0.081), (1.25, 4.76, 0.51), 0.066)
-for r, m in [(1, white), (0.966, blue)]:
+for r, m in [(1, aqua)]:
     vs = []
     fs = []
     for i in range(25):
@@ -429,13 +518,19 @@ for i in (-1, 1):
     )
 # suspended blown glass
 for x, y, z, r in [
+    (-1.23, 4.23, 2.88, 0.19),
+    (-1.73, 4.38, 2.58, 0.077),
+    (-2.24, 3.12, 2.27, 0.135),
+    (2.65, 2.78, 2.63, 0.314),
+    (2.31, 2.35, 2.19, 0.114),
+    (2.08, 3.52, 2.48, 0.058),
     (2.95, 6.95, 2.32, 0.212),
     (3.36, 7, 2.68, 0.325),
     (3.69, 7.06, 3.07, 0.097),
     (-3.31, 5.45, 2.52, 0.103),
     (-3.55, 5.5, 2.87, 0.18),
 ]:
-    o = ball(glass, (x, y, z), (r,) * 3)
+    o = ball(film, (x, y, z), (r,) * 3)
     o.modifiers.new("Film", "SOLIDIFY").thickness = 0.003
 # outdoor meadow
 zone = "Meadow"
@@ -486,19 +581,67 @@ hue = W.nodes.new("ShaderNodeHueSaturation")
 hue.inputs["Saturation"].default_value = 1.27
 W.links.new(env.outputs[0], hue.inputs["Color"])
 W.links.new(hue.outputs[0], skybg.inputs[0])
-skybg.inputs[1].default_value = 2.15
-W.links.new(lp.outputs["Is Camera Ray"], mix.inputs[0])
+skybg.inputs[1].default_value = 2.46
+rays = W.nodes.new("ShaderNodeMath")
+rays.operation = "MAXIMUM"
+W.links.new(lp.outputs["Is Camera Ray"], rays.inputs[0])
+W.links.new(lp.outputs["Is Transmission Ray"], rays.inputs[1])
+W.links.new(rays.outputs[0], mix.inputs[0])
 W.links.new(bg.outputs[0], mix.inputs[1])
 W.links.new(skybg.outputs[0], mix.inputs[2])
 W.links.new(mix.outputs[0], W.nodes["World Output"].inputs[0])
+# Curved glass returns frame both sides of the reading bay.
+zone = "Architecture"
+
+
+def sweep(cx, cy, r, lo, hi, z1, z2, m):
+    vertices = []
+    quads = []
+    for j in range(65):
+        a = lo + (hi - lo) * j / 64
+        for z in (z1, z2):
+            vertices.append((cx + r * cos(a), cy + r * sin(a), z))
+        if j:
+            quads.append((2 * j - 2, 2 * j, 2 * j + 1, 2 * j - 1))
+    panel = geom(vertices, quads, m)
+    panel.modifiers.new("Lamination", "SOLIDIFY").thickness = 0.036
+    polish = panel.modifiers.new("Polish", "BEVEL")
+    polish.width = 0.009
+    polish.segments = 3
+    return panel
+
+
+for cx, cy, rad, start, end in [
+    (-6.54, 6.91, 1.23, -0.73, 0.89),
+    (6.52, 4.09, 1.69, 2.03, 4.16),
+]:
+    sweep(cx, cy, rad, start, end, 0.07, 4.62, glass)
+    for z in [0.081, 4.545]:
+        sweep(cx, cy, rad, start, end, z, z + 0.046, edge)
+# Floor-to-ceiling clear windows with gentle grazing reflections.
+box(ice, (0, 11.032, 2.28), (12.34, 0.017, 4.16), 0.003)
+box(ice, (6.324, 5.5, 2.28), (0.017, 11, 4.16), 0.003)
+light("AREA", (4.7, 5.5, 4.11), (-0.6, 0.4, -1), 134, (0.21, 0.88, 1), 4)
+light("AREA", (-4.97, 6.8, 4.04), (-0.6, 0.1, -1), 105, (0.21, 0.84, 1), 3)
 # Contact detailing at the foot of each mullion.
 zone = "Architecture"
 for x in [-6, -3.6, -1.2, 1.2, 3.6, 6.1]:
     box(silver, (x, 10.92, 0.31), (0.098, 0.203, 0.094), 0.006)
 for y in (6.1, 6.62, 7.14):
     box(white, (-5.955, y, 1.35), (0.06, 0.012, 0.46), 0.004)
+# Soft halation at the skylight and the edges of the pendants.
+S.compositing_node_group = tree = D.node_groups.new("Atmosphere", "CompositorNodeTree")
+tree.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+layers = tree.nodes.new("CompositorNodeRLayers")
+glare = tree.nodes.new("CompositorNodeGlare")
+glare.inputs["Type"].default_value = "Fog Glow"
+glare.inputs["Threshold"].default_value = 1.28
+glare.inputs["Strength"].default_value = 0.30
+glare.inputs["Size"].default_value = 0.67
+tree.links.new(layers.outputs["Image"], glare.inputs["Image"])
+tree.links.new(glare.outputs["Image"], tree.nodes.new("NodeGroupOutput").inputs[0])
 S.cycles.use_adaptive_sampling = True
-S.cycles.adaptive_threshold = 0.065
+S.cycles.adaptive_threshold = 0.08
 S.render.threads_mode = "FIXED"
 S.render.threads = 2
 # Export full editable scene and position-only batches for fixed-view camera mapping.
@@ -506,6 +649,7 @@ if os.getenv("EXPORT"):
     import array
     import json
 
+    C.preferences.filepaths.save_version = 0
     B.ops.file.pack_all()
     B.ops.wm.save_as_mainfile(filepath=str(out / "Library.blend"), compress=True)
     graph = C.evaluated_depsgraph_get()
