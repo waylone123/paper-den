@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Paper Den · Sky Library</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(
+        ellipse at 50% 40%,
+        white,
+        #b9edff 60%,
+        #68c2f6
+      );
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+    }
+  </style>
+  <canvas
+    aria-label="天空图书馆，左侧为检索区，右侧为笔记区，前方为阅读区"
+  ></canvas>
+  <script src="../v4/three.min.js"></script>
+  <script src="room.js"></script>
+</html>
