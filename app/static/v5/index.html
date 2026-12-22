@@ -20,6 +20,17 @@
       width: 100vw;
       height: 100dvh;
     }
+    @media (max-aspect-ratio: 1/1) {
+      body {
+        display: grid;
+        align-items: center;
+        height: 100dvh;
+        background: linear-gradient(#cae0ec, #f7fcff);
+      }
+      canvas {
+        height: 100vw;
+      }
+    }
   </style>
   <canvas
     aria-label="天空图书馆，左侧为检索区，右侧为笔记区，前方为阅读区"
