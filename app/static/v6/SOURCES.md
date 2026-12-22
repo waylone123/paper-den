@@ -2,9 +2,11 @@
 
 Serve app/static over HTTP and open /v6/. The standalone scene uses the local Three.js r160 build, with no calls to the paper database or application APIs.
 
-In 点击 mode, select a zone label or its objects to pan and zoom. In 行走 mode, tap the floor to move, or select a station to approach it. Tap again to redirect. Escape cancels travel or closes a panel. On narrow screens, swipe the room horizontally. The glass panels are placeholders.
+第一人称 opens at eye height with a freely movable Three.js camera. Drag to look, use WASD to move or the arrow keys to turn and tilt. Touch users can move with the left stick while looking with a second finger. Click the floor to walk, or select a station. Press Escape to cancel a path or close a panel. The glass panels are placeholders.
 
-The room has two Cycles camera projections on the same mesh batches. Guided transitions animate the camera frustum within the eye-level projection. Walking uses a higher fixed projection with cached scene depth on WebGL 2. The student and dolphin are real-time meshes. Lighting and glass reflections are baked for these views. Free camera rotation is not supported. A device without working WebGL shows a static preview.
+The live view uses vertex ambient occlusion exported from the Blender scene, a shadow map, environment-mapped transparent surfaces and a low-resolution ground reflection. Glass and reflection effects are approximations. The back wall includes three additional sky panels visible when turning around. The dolphin follows the route behind the viewer. Switching to 俯视 outside its visible floor area returns the student to the overview starting point.
+
+点击 pans and zooms within the original eye-level Cycles projection. 俯视 uses the elevated projection with depth-tested visitors. These two modes use fixed lighting and horizontal swipe on narrow screens. WebGL failure falls back to a still image.
 
 Run node tests/library-routes.cjs to check the layout and routes. Update paths.js if the furniture moves.
 
@@ -17,3 +19,5 @@ Convert the generated PNG to daylight.jpg at JPEG quality 96. The sky lighting p
 The curved glass partitions, transparent seat shell, shelving, desk, window panels, pendants and thin-film bubbles use separate refractive surfaces. Tinted shadow transmission and the water-light patterns are artistic approximations. The latter use warped Voronoi distance fields on the ceiling and floor. The compositing graph adds a subtle glow around bright sources.
 
 Run blender -b -t 2 -P tools/walk_view.py from the same root and convert /tmp/elevated.png to walk.jpg at quality 95 for the walking view.
+
+After regenerating Library.blend, run blender -b -P tools/room_mesh.py from the project root. This regenerates the material-sorted interior.bin, layout.json and matching surface.bin. The lighter live environment panorama.jpg is a 1280px wide copy of light.jpg.

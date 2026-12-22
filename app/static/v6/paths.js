@@ -1,9 +1,14 @@
 // Ground coordinates are x and depth in metres. All bounds include body clearance.
-function createFloor() {
+function createFloor(full = false) {
   const { abs, hypot } = Math;
   const sofa = Array.from({ length: 5 }, (_, i) => 0.59 + (i - 2) * 0.355);
   function open(x, y) {
-    if (y < 1.49 || y > 10.25 || abs(x) > 5.65 || abs(x) > 0.88 * (y + 2.68))
+    if (
+      y < (full ? -2.65 : 1.49) ||
+      y > 10.25 ||
+      abs(x) > 5.65 ||
+      (!full && abs(x) > 0.88 * (y + 2.68))
+    )
       return false;
     if ((x < -4.91 && y > 2.81) || (x > 4.4 && y < 5.73)) return false;
     if (
@@ -35,8 +40,8 @@ function createFloor() {
     return true;
   }
   const width = 121,
-    count = width * 111;
-  const point = (i) => [(i % width) / 10 - 6, Math.floor(i / width) / 10];
+    count = width * 141;
+  const point = (i) => [(i % width) / 10 - 6, Math.floor(i / width) / 10 - 3];
   const pass = Uint8Array.from({ length: count }, (_, i) => +open(...point(i)));
   const distance = (a, b) => hypot(a[0] - b[0], a[1] - b[1]);
   function clear(a, b) {

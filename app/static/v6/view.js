@@ -82,7 +82,7 @@
       pins = $("#pins");
     const renderer = new T.WebGLRenderer({
       powerPreference: "low-power",
-      antialias: true,
+      antialias: !matchMedia("(pointer:coarse)").matches,
     });
     const canvas = renderer.domElement;
     frame.prepend(canvas);
@@ -91,6 +91,171 @@
     const { actors, student, pet, pose } = createVisitors(T);
     const visitors = new T.Scene();
     visitors.add(actors);
+    const live = await liveRoom(T, room, cfg, files, renderer);
+    const eye = live.camera,
+      free = createFloor(true);
+    let first = false,
+      yaw = 0.105,
+      pitch = -0.04,
+      manualLook = false,
+      refresh = true;
+    const pressed = new Set(),
+      stick = $("#stick"),
+      thumb = stick.firstElementChild;
+    let sx = 0,
+      sy = 0,
+      drag = null,
+      stickId = null,
+      skipTap = false;
+    function orient() {
+      eye.position.set(current[0], 1.58, -current[1]);
+      eye.rotation.set(pitch, yaw, 0, "YXZ");
+      eye.updateMatrixWorld();
+    }
+    function release() {
+      pressed.clear();
+      sx = sy = 0;
+      stickId = null;
+      drag = null;
+      thumb.style.transform = "";
+    }
+    const moveCodes = [
+      "KeyW",
+      "KeyA",
+      "KeyS",
+      "KeyD",
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowUp",
+      "ArrowDown",
+    ];
+    document.addEventListener("keydown", (e) => {
+      if (
+        !first ||
+        dialog.open ||
+        e.metaKey ||
+        e.altKey ||
+        e.ctrlKey ||
+        !moveCodes.includes(e.code)
+      )
+        return;
+      e.preventDefault();
+      if (!pressed.size && !raf) last = performance.now();
+      pressed.add(e.code);
+      animate();
+    });
+    document.addEventListener("keyup", (e) => pressed.delete(e.code));
+    window.addEventListener("blur", release);
+    frame.onpointerdown = (e) => {
+      if (!first || drag || e.button !== 0) return;
+      skipTap = false;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      e.target.setPointerCapture(e.pointerId);
+    };
+    frame.addEventListener("pointermove", (e) => {
+      if (!first || drag?.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x,
+        dy = e.clientY - drag.y;
+      if (!skipTap && Math.hypot(dx, dy) < 4) return;
+      skipTap = manualLook = refresh = true;
+      const gain = 2.75 / Math.max(360, canvas.clientWidth);
+      yaw -= dx * gain;
+      pitch = clamp(pitch - dy * gain, -1.38, 1.38);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      orient();
+      animate();
+    });
+    frame.onlostpointercapture = () => (drag = null);
+    frame.addEventListener(
+      "click",
+      (e) => {
+        if (first && skipTap && e.detail) {
+          skipTap = false;
+          e.stopPropagation();
+        }
+      },
+      true,
+    );
+    function movePad(e) {
+      if (e.pointerId !== stickId) return;
+      const b = stick.getBoundingClientRect(),
+        dx = e.clientX - b.left - b.width / 2,
+        dy = e.clientY - b.top - b.height / 2;
+      const d = Math.max(32, Math.hypot(dx, dy));
+      sx = dx / d;
+      sy = -dy / d;
+      thumb.style.transform = "translate(" + sx * 30 + "px," + -sy * 30 + "px)";
+      animate();
+    }
+    stick.onpointerdown = (e) => {
+      stickId = e.pointerId;
+      stick.setPointerCapture(stickId);
+      movePad(e);
+    };
+    stick.onpointermove = movePad;
+    stick.onlostpointercapture = () => {
+      sx = sy = 0;
+      stickId = null;
+      thumb.style.transform = "";
+    };
+    let lastZone = null;
+    function drive(dt) {
+      const side =
+        sx + Number(pressed.has("KeyD")) - Number(pressed.has("KeyA"));
+      const ahead =
+        sy + Number(pressed.has("KeyW")) - Number(pressed.has("KeyS"));
+      const horizontal =
+        Number(pressed.has("ArrowLeft")) - Number(pressed.has("ArrowRight"));
+      const vertical =
+        Number(pressed.has("ArrowUp")) - Number(pressed.has("ArrowDown"));
+      if (horizontal || vertical) {
+        yaw += horizontal * dt * 1.86;
+        pitch = clamp(pitch + vertical * dt * 1.4, -1.38, 1.38);
+        manualLook = refresh = true;
+      }
+      if (side || ahead) {
+        if (route.length) {
+          route = [];
+          destination = null;
+          marker.visible = false;
+          resetUi();
+        }
+        const d = (dt * 2.06) / Math.max(1, Math.hypot(side, ahead));
+        const dx = (side * Math.cos(yaw) - ahead * Math.sin(yaw)) * d;
+        const dy = (ahead * Math.cos(yaw) + side * Math.sin(yaw)) * d;
+        const prev = current.slice();
+        if (free.clear(current, [current[0] + dx, current[1]]))
+          current[0] += dx;
+        if (free.clear(current, [current[0], current[1] + dy]))
+          current[1] += dy;
+        const step = free.distance(prev, current);
+        if (step > 0.0001) {
+          travelled += step;
+          trail.push({ x: current[0], y: current[1], s: travelled });
+          turn = Math.atan2(dx, -dy);
+          pos(student, current, standingHeight());
+          refresh = true;
+          if (lastZone && free.distance(current, zones[lastZone].at) > 0.86)
+            lastZone = null;
+          const nearby = Object.keys(zones).find(
+            (k) => free.distance(current, zones[k].at) < 0.5,
+          );
+          if (nearby && nearby !== lastZone) panel(nearby);
+        }
+      }
+      if (route.length) {
+        refresh = true;
+        if (!manualLook) {
+          const [x, y] = route[0];
+          const angle = Math.atan2(current[0] - x, y - current[1]) - yaw;
+          yaw +=
+            Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 5);
+          pitch += (-0.16 - pitch) * Math.min(1, dt * 5);
+        }
+      }
+    }
+
     const high = new T.PerspectiveCamera(
       T.MathUtils.radToDeg(2 * Math.atan(18 / (aspect * 19))),
       aspect,
@@ -137,7 +302,7 @@
       route = [],
       destination = null,
       travelled = 0;
-    let current = [1.62, 2.35],
+    let current = [0.16, -0.75],
       trail = [],
       turn = -2.35,
       pace = 0,
@@ -156,7 +321,7 @@
         ? 0.031
         : 0.002;
     }
-    pos(pet, [2.27, 2.04]);
+    pos(pet, [1.05, -1.28]);
     const marker = new T.Mesh(
       new T.RingGeometry(0.135, 0.176, 36),
       new T.MeshBasicMaterial({ color: 0x0079ce, side: T.DoubleSide }),
@@ -175,7 +340,15 @@
     }
     function updatePins() {
       for (const z of Object.values(zones)) {
-        const [x, y] = project(z.focus, walking ? high : view);
+        const [x, y] = project(z.focus, first ? eye : walking ? high : view);
+        z.pin.hidden =
+          first &&
+          (x < 0.06 ||
+            x > 0.94 ||
+            y < 0.12 ||
+            y > 0.91 ||
+            new T.Vector3(...z.focus).project(eye).z > 1);
+        if (z.pin.hidden) continue;
         z.pin.style.left =
           clamp(x * frame.clientWidth, 51, frame.clientWidth - 51) + "px";
         z.pin.style.top =
@@ -197,9 +370,27 @@
     }
     const homeHint = () =>
       (hint.textContent =
-        (walking ? "点地面行走，或选择目的地" : "点击书架、电脑或沙发") +
+        (first
+          ? matchMedia("(pointer:coarse)").matches
+            ? "左侧摇杆移动 · 拖动画面转头"
+            : "WASD 移动 · 拖动转头 · 点击前往"
+          : walking
+            ? "点地面行走，或选择目的地"
+            : "点击书架、电脑或沙发") +
         (pan.scrollWidth > pan.clientWidth ? " · 左右滑动" : ""));
     function panel(key) {
+      lastZone = key;
+      release();
+      if (first && !manualLook) {
+        const [x, y, z] = zones[key].focus;
+        yaw = Math.atan2(current[0] - x, -z - current[1]);
+        pitch = Math.atan2(
+          y - 1.58,
+          Math.hypot(x - current[0], z + current[1]),
+        );
+        refresh = true;
+        orient();
+      }
       const z = zones[key];
       $("#title").textContent = z.label;
       $("dialog p").textContent = z.tip + " · 功能预留";
@@ -270,7 +461,8 @@
     }
     function travel(to, key) {
       destination = key;
-      route = floor.route(current, to);
+      manualLook = false;
+      route = (first ? free : floor).route(current, to);
       if (!route.length) {
         hint.textContent = "这里无法到达，请选择空地";
         return;
@@ -290,8 +482,31 @@
       follow = true;
       animate();
     }
-    function mode(value) {
-      if (value === walking || dialog.open) return;
+    function mode(value, immersive = false) {
+      if ((value === walking && first === immersive) || dialog.open) return;
+      release();
+      first = immersive;
+      refresh = true;
+      manualLook = false;
+      skipTap = false;
+      document.body.classList.toggle("first", first);
+      $("#eyes").setAttribute("aria-pressed", String(first));
+      student.visible = !first;
+      pet.visible = true;
+      if (first) {
+        live.scene.add(pet, marker);
+        orient();
+      } else {
+        actors.add(pet);
+        visitors.add(marker);
+        if (value && !floor.open(...current)) {
+          current = [1.62, 2.35];
+          trail = [];
+          travelled = 0;
+          pos(student, current, standingHeight());
+          pos(pet, [2.27, 2.04]);
+        }
+      }
       walking = value;
       flight = null;
       route = [];
@@ -300,14 +515,15 @@
       marker.visible = false;
       lens = [0.5, 0.5, 1];
       view.clearViewOffset();
-      $("#walk").setAttribute("aria-pressed", String(value));
+      $("#walk").setAttribute("aria-pressed", String(value && !first));
       $("#guide").setAttribute("aria-pressed", String(!value));
       surface.uniforms.radiance.value = value ? elevated : map;
       surface.uniforms.projection.value = value ? upperClip : clip;
       scrollToX(value ? project(student.position.toArray(), high)[0] : 0.5);
       resetUi();
-      animate();
+      resize();
     }
+    $("#eyes").onclick = () => mode(true, true);
     $("#guide").onclick = () => mode(false);
     $("#walk").onclick = () => mode(true);
     function shoot(e) {
@@ -316,7 +532,7 @@
         ((e.clientX - b.left) / b.width) * 2 - 1,
         1 - ((e.clientY - b.top) / b.height) * 2,
       );
-      ray.setFromCamera(mouse, walking ? high : view);
+      ray.setFromCamera(mouse, first ? eye : walking ? high : view);
       const hit = ray
         .intersectObjects(targets, false)
         .find((h) => h.point.y < 2.25 || h.object.name === "Search");
@@ -329,7 +545,12 @@
       if (key) return select(key);
       if (!walking) return;
       const p = ray.ray.intersectPlane(ground, new T.Vector3());
-      if (p && -p.z < 11.1 && Math.abs(p.x) < 6.35) {
+      if (
+        p &&
+        (!first || -p.z >= -3.9) &&
+        -p.z < 11.1 &&
+        Math.abs(p.x) < 6.35
+      ) {
         const rug = ray
           .intersectObjects(targets, false)
           .find((h) => h.point.y < 0.055);
@@ -339,6 +560,7 @@
     let hoverAt = 0;
     canvas.onpointermove = (e) => {
       if (
+        first ||
         e.pointerType !== "mouse" ||
         flight ||
         performance.now() - hoverAt < 80
@@ -392,7 +614,8 @@
         destination = null;
       }
       pos(student, current, standingHeight());
-      if (follow) scrollToX(project(student.position.toArray(), high)[0]);
+      if (follow && !first)
+        scrollToX(project(student.position.toArray(), high)[0]);
     }
     function face(o, angle, dt) {
       const d = angle - o.rotation.y;
@@ -442,6 +665,17 @@
     backdrop.add(screen);
     let dirty = true;
     function draw() {
+      if (first) {
+        orient();
+        updatePins();
+        pet.visible =
+          pet.position.distanceToSquared(
+            new T.Vector3(current[0], 0, -current[1]),
+          ) > 0.24;
+        live.draw(refresh);
+        refresh = false;
+        return;
+      }
       if (!walking) {
         renderer.render(room, view);
         return;
@@ -462,11 +696,11 @@
     function tick(t) {
       raf = 0;
       if (document.hidden) return;
-      if (walking && !route.length && t - last < 50) {
+      if (!first && walking && !route.length && t - last < 50) {
         animate();
         return;
       }
-      const dt = Math.min(0.15, Math.max(0, (t - last) * 0.001));
+      const dt = Math.min(0.12, Math.max(0, (t - last) * 0.001));
       last = t;
       clock += dt;
       if (flight) {
@@ -485,12 +719,18 @@
           else resetUi();
         }
       }
+      if (first && !dialog.open) drive(dt);
       if (walking) updateActors(dt);
       draw();
       if (
         flight ||
         (walking &&
-          (route.length || pace > 0.02 || (!reduced.matches && !dialog.open)))
+          (pressed.size ||
+            sx ||
+            sy ||
+            route.length ||
+            pace > 0.02 ||
+            (!first && !reduced.matches && !dialog.open)))
       )
         animate();
     }
@@ -498,6 +738,22 @@
       if (!raf) raf = requestAnimationFrame(tick);
     }
     function resize() {
+      if (first) {
+        const w = frame.clientWidth,
+          h = frame.clientHeight,
+          ratio = w / h;
+        const scale = Math.min(devicePixelRatio, Math.sqrt(1050000 / (w * h)));
+        renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
+        eye.aspect = ratio;
+        eye.fov = ratio < 1 ? 82 : Math.min(78, Math.max(62, 102 / ratio));
+        eye.updateProjectionMatrix();
+        orient();
+        refresh = true;
+        pan.scrollLeft = 0;
+        if (!dialog.open && !route.length) homeHint();
+        animate();
+        return;
+      }
       const width = Math.min(
         1440,
         Math.round(frame.clientWidth * devicePixelRatio),
@@ -514,6 +770,7 @@
     new ResizeObserver(resize).observe(frame);
     canvas.addEventListener("webglcontextrestored", resize);
     document.addEventListener("visibilitychange", () => {
+      if (document.hidden) release();
       if (!document.hidden) {
         last = performance.now();
         animate();
@@ -521,7 +778,7 @@
     });
     dialog.addEventListener("close", animate);
     $("nav").hidden = false;
-    resize();
+    mode(true, true);
     document.body.dataset.ready = "webgl";
   } catch (error) {
     console.error(error);

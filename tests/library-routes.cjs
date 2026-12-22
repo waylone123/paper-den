@@ -40,3 +40,19 @@ for (const from of anchors)
     }
   }
 console.log("All 36 routes passed.");
+const free = scope.createFloor(true);
+const entrance = [0.16, -0.75];
+assert.ok(free.open(...entrance));
+assert.ok(!free.open(0, -3.8));
+assert.ok(!free.clear([0, 2], [0, 6]));
+assert.ok(!free.clear([3.9, 6], [3.9, 9]));
+for (const end of anchors) {
+  const path = free.route(entrance, end);
+  assert.ok(free.distance(path.at(-1), end) < 0.1);
+  let prior = entrance;
+  for (const point of path) {
+    assert.ok(free.clear(prior, point));
+    prior = point;
+  }
+}
+console.log("First-person entrance routes and collision tests passed.");

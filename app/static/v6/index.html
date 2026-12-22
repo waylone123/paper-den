@@ -208,14 +208,74 @@
           padding: 6px 8px;
         }
       }
+
+      .first #pan,
+      .first main {
+        width: 100vw;
+        height: 100dvh;
+        overflow: hidden;
+      }
+      .first main {
+        touch-action: none;
+      }
+      .first canvas {
+        touch-action: none;
+        cursor: grab !important;
+      }
+      .first canvas:active {
+        cursor: grabbing !important;
+      }
+      #stick {
+        display: none;
+        position: fixed;
+        bottom: max(60px, env(safe-area-inset-bottom));
+        left: 24px;
+        width: 106px;
+        height: 106px;
+        border-radius: 50%;
+        background: #daf7ff57;
+        touch-action: none;
+        align-items: center;
+        justify-content: center;
+      }
+      #stick i {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: radial-gradient(
+          at 40% 20%,
+          white,
+          #70d4f3aa 45%,
+          #1472abb0
+        );
+        box-shadow: 0 2px 6px #05649766;
+      }
+      @media (pointer: coarse) {
+        .first #stick {
+          display: flex;
+        }
+      }
+      @media (max-width: 500px) {
+        nav button {
+          padding: 0 11px;
+          font-size: 13px;
+        }
+      }
     </style>
   </head>
   <body>
     <div id="pan">
       <main aria-label="琉璃阅览室"><div id="pins"></div></main>
     </div>
+    <div id="stick" class="glass" aria-label="移动摇杆"><i></i></div>
     <nav class="glass" aria-label="探索方式" hidden>
-      <button aria-pressed="true" id="guide">
+      <button aria-pressed="true" id="eyes">
+        <svg viewBox="0 0 24 24">
+          <path d="M2 12Q12-3 22 12Q12 27 2 12Z" />
+          <circle cx="12" cy="12" r="3.3" /></svg
+        >第一人称
+      </button>
+      <button aria-pressed="false" id="guide">
         <svg viewBox="0 0 24 24"><path d="M4 3l6 18 3-7 7-3zM14 14l6 7" /></svg
         >点击
       </button>
@@ -223,7 +283,7 @@
         <svg viewBox="0 0 24 24">
           <circle cx="14" cy="4" r="2" />
           <path d="M5 13l2-4 5-1 4 4h3m-7-4-2 7-5 6m5-6 5 2 2 5" /></svg
-        >行走
+        >俯视
       </button>
     </nav>
     <div role="status" class="glass" id="hint">正在布置阅览室…</div>
@@ -235,6 +295,7 @@
     <script src="../v4/three.min.js"></script>
     <script src="paths.js"></script>
     <script src="visitors.js"></script>
+    <script src="live.js"></script>
     <script src="view.js"></script>
   </body>
 </html>
