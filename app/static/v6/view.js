@@ -4,51 +4,19 @@
   const frame = document.querySelector("main");
   const source = files.light || "daylight.jpg";
   try {
-    const [cfg, bytes, map, elevated] = await Promise.all([
+    const [cfg, bytes] = await Promise.all([
       files.layout || fetch("layout.json").then((r) => r.json()),
       files.mesh
         ? Uint8Array.from(atob(files.mesh), (c) => c.charCodeAt(0)).buffer
         : fetch("interior.bin").then((r) => r.arrayBuffer()),
-      new T.TextureLoader().loadAsync(source),
-      new T.TextureLoader().loadAsync(files.walk || "walk.jpg"),
     ]);
     const aspect = 16 / 9;
-    const view = new T.PerspectiveCamera(
-      T.MathUtils.radToDeg(2 * Math.atan(18 / (aspect * cfg.focal))),
-      aspect,
-      0.08,
-      210,
-    );
-    view.position.fromArray(cfg.eye);
-    view.lookAt(
-      view.position.clone().add(new T.Vector3().fromArray(cfg.direction)),
-    );
+    const view = new T.PerspectiveCamera(56, aspect, 0.08, 210);
+    view.position.set(0, 3.8, 6.4);
+    view.lookAt(0, 1.9, -7);
     view.updateMatrixWorld();
-    const clip = new T.Matrix4().multiplyMatrices(
-      view.projectionMatrix,
-      view.matrixWorldInverse,
-    );
     const room = new T.Scene();
-    map.colorSpace = T.SRGBColorSpace;
-    const surface = new T.ShaderMaterial({
-      side: T.DoubleSide,
-      uniforms: { projection: { value: clip }, radiance: { value: map } },
-      vertexShader: `
-    varying vec4 coord;
-    uniform mat4 projection;
-    void main(){
-      vec4 point=modelMatrix*vec4(position,1.);
-      coord=projection*point;
-      gl_Position=projectionMatrix*viewMatrix*point;
-    }`,
-      fragmentShader: `
-    varying vec4 coord;
-    uniform sampler2D radiance;
-    void main(){
-      gl_FragColor=texture2D(radiance,coord.xy/coord.w*.5+.5);
-      #include <colorspace_fragment>
-    }`,
-    });
+    const surface = new T.MeshBasicMaterial({ side: T.DoubleSide });
     let offset = 0;
     for (const [name, positionLength, indexLength] of cfg.groups) {
       const geo = new T.BufferGeometry();
@@ -69,12 +37,6 @@
       room.add(mesh);
     }
     if (offset !== bytes.byteLength) throw Error("Scene data incomplete");
-    // The world sky is visible only through the roof aperture and glazing.
-    const sky = new T.Mesh(new T.SphereGeometry(150, 24, 16), surface);
-    sky.position.copy(view.position);
-    sky.name = "Sky";
-    sky.renderOrder = 1;
-    room.add(sky);
     const $ = (s) => document.querySelector(s);
     const pan = $("#pan"),
       dialog = $("dialog"),
@@ -95,8 +57,8 @@
     const eye = live.camera,
       free = createFloor(true);
     let first = false,
-      yaw = 0.105,
-      pitch = -0.04,
+      yaw = 0.047,
+      pitch = 0.052,
       manualLook = false,
       refresh = true;
     const pressed = new Set(),
@@ -221,7 +183,7 @@
           marker.visible = false;
           resetUi();
         }
-        const d = (dt * 2.06) / Math.max(1, Math.hypot(side, ahead));
+        const d = (dt * 3.1) / Math.max(1, Math.hypot(side, ahead));
         const dx = (side * Math.cos(yaw) - ahead * Math.sin(yaw)) * d;
         const dy = (ahead * Math.cos(yaw) + side * Math.sin(yaw)) * d;
         const prev = current.slice();
@@ -256,39 +218,29 @@
       }
     }
 
-    const high = new T.PerspectiveCamera(
-      T.MathUtils.radToDeg(2 * Math.atan(18 / (aspect * 19))),
-      aspect,
-      0.08,
-      210,
-    );
-    high.position.set(0, 4.25, 2.68);
-    high.lookAt(0, 3.81, 1.68);
+    const high = new T.PerspectiveCamera(72, aspect, 0.08, 210);
+    high.position.set(0, 9.96, 10.1);
+    high.lookAt(0, 0, -4.6);
     high.updateMatrixWorld();
-    elevated.colorSpace = T.SRGBColorSpace;
-    const upperClip = new T.Matrix4().multiplyMatrices(
-      high.projectionMatrix,
-      high.matrixWorldInverse,
-    );
     const zones = {
       Search: {
         label: "找论文",
-        at: [-4.05, 8.3],
-        focus: [-5.9, 2.05, -6.85],
+        at: [-9.65, 11.55],
+        focus: [-12.05, 2.05, -10.1],
         zoom: 1.93,
         tip: "论文检索与收藏书架",
       },
       Notes: {
         label: "写笔记",
-        at: [3.05, 6.26],
-        focus: [3.87, 1.36, -7.78],
+        at: [6.7, 10.91],
+        focus: [7.52, 1.36, -12.43],
         zoom: 2.32,
         tip: "研究笔记与摘录",
       },
       Reading: {
         label: "阅读区",
-        at: [-0.8, 2.92],
-        focus: [-1, 0.89, -4.67],
+        at: [-1.95, 4.37],
+        focus: [-2.15, 0.89, -6.12],
         zoom: 1.52,
         tip: "论文阅读与批注",
       },
@@ -302,7 +254,7 @@
       route = [],
       destination = null,
       travelled = 0;
-    let current = [0.16, -0.75],
+    let current = [0.16, -3.35],
       trail = [],
       turn = -2.35,
       pace = 0,
@@ -316,12 +268,12 @@
     student.rotation.y = turn;
     function standingHeight() {
       const [x, y] = current;
-      return ((x + 1.18) / 3.37) ** 2 + ((y - 4.95) / 2.18) ** 2 < 1 ||
-        (x > 1.89 && x < 5.81 && y > 5.55 && y < 9.09)
+      return ((x + 2.33) / 3.37) ** 2 + ((y - 6.4) / 2.18) ** 2 < 1 ||
+        (x > 5.54 && x < 9.46 && y > 10.2 && y < 13.74)
         ? 0.031
         : 0.002;
     }
-    pos(pet, [1.05, -1.28]);
+    pos(pet, [1.05, -4.16]);
     const marker = new T.Mesh(
       new T.RingGeometry(0.135, 0.176, 36),
       new T.MeshBasicMaterial({ color: 0x0079ce, side: T.DoubleSide }),
@@ -517,8 +469,6 @@
       view.clearViewOffset();
       $("#walk").setAttribute("aria-pressed", String(value && !first));
       $("#guide").setAttribute("aria-pressed", String(!value));
-      surface.uniforms.radiance.value = value ? elevated : map;
-      surface.uniforms.projection.value = value ? upperClip : clip;
       scrollToX(value ? project(student.position.toArray(), high)[0] : 0.5);
       resetUi();
       resize();
@@ -545,12 +495,7 @@
       if (key) return select(key);
       if (!walking) return;
       const p = ray.ray.intersectPlane(ground, new T.Vector3());
-      if (
-        p &&
-        (!first || -p.z >= -3.9) &&
-        -p.z < 11.1 &&
-        Math.abs(p.x) < 6.35
-      ) {
+      if (p && -p.z >= -11.1 && -p.z < 18.4 && Math.abs(p.x) < 12.25) {
         const rug = ray
           .intersectObjects(targets, false)
           .find((h) => h.point.y < 0.055);
@@ -588,7 +533,7 @@
       }
     });
     function advance(dt) {
-      let left = dt * 1.85;
+      let left = dt * 3.0;
       while (route.length && left > 0) {
         const p = route[0],
           len = floor.distance(current, p);
@@ -646,7 +591,7 @@
       new T.PlaneGeometry(2, 2),
       new T.ShaderMaterial({
         uniforms: {
-          image: { value: elevated },
+          image: { value: cache.texture },
           depthMap: { value: cache.depthTexture },
         },
         vertexShader:
@@ -677,18 +622,18 @@
         return;
       }
       if (!walking) {
-        renderer.render(room, view);
+        live.draw(true, view);
         return;
       }
       if (canCache) {
         if (dirty) {
           renderer.setRenderTarget(cache);
-          renderer.render(room, high);
+          live.draw(true, high);
           renderer.setRenderTarget(null);
           dirty = false;
         }
         renderer.render(backdrop, flat);
-      } else renderer.render(room, high);
+      } else live.draw(true, high);
       renderer.autoClear = false;
       renderer.render(visitors, high);
       renderer.autoClear = true;
@@ -761,6 +706,7 @@
       const height = Math.round(width / aspect);
       renderer.setSize(width, height, false);
       cache.setSize(width, height);
+
       dirty = true;
       updatePins();
       if (!dialog.open && !flight) homeHint();
