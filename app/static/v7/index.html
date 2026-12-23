@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"
+    />
+    <title>云穹图书馆 · Paper Den</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        height: 100dvh;
+        margin: 0;
+        background: #d8f6ff;
+        color: #114861;
+        font:
+          14px system-ui,
+          "Microsoft YaHei",
+          sans-serif;
+        overflow: hidden;
+        user-select: none;
+      }
+      canvas,
+      #pins {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      canvas {
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        border: 0;
+        background: transparent;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 0 16px;
+        border-radius: 32px;
+        height: 44px;
+        font-weight: 600;
+      }
+      svg {
+        width: 19px;
+        height: 19px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.75;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      .glass,
+      dialog {
+        background: linear-gradient(
+          172deg,
+          #fffffff5,
+          #effeffcb 48%,
+          #c4effbcc
+        );
+        border: 1px solid #fff;
+        border-radius: 26px;
+        box-shadow:
+          inset 0 -2px 4px #8ac6d45c,
+          0 5px 22px #00457626;
+        backdrop-filter: blur(16px);
+      }
+      .blue,
+      button:hover,
+      button[aria-expanded="true"] {
+        background: linear-gradient(#7ee4ff, #1899db 53%, #1176bd);
+        color: white;
+        box-shadow:
+          inset 0 1px 3px #fff,
+          0 3px 10px #008cd333;
+      }
+      header,
+      footer,
+      #pins {
+        pointer-events: none;
+      }
+      button,
+      nav {
+        pointer-events: auto;
+      }
+      header {
+        position: fixed;
+        top: max(20px, env(safe-area-inset-top));
+        left: 22px;
+        right: 22px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      #location {
+        padding: 5px 16px 5px 7px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 650;
+      }
+      #location i {
+        border-radius: 50%;
+        width: 36px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+      }
+      small {
+        display: block;
+        font: 600 9px/1.5 system-ui;
+        letter-spacing: 2.5px;
+        color: #287a99;
+      }
+      #home {
+        width: 44px;
+        padding: 0;
+        margin-right: 6px;
+        vertical-align: middle;
+      }
+      #menu {
+        vertical-align: middle;
+      }
+      nav {
+        position: fixed;
+        top: 82px;
+        right: 22px;
+        padding: 14px;
+        width: min(385px, 92vw);
+        max-height: calc(100dvh - 102px);
+        overflow: auto;
+      }
+      nav div {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+      }
+      nav button {
+        justify-content: start;
+        padding: 0 10px;
+        border-radius: 14px;
+        background: #ffffff73;
+        font-size: 14px;
+        gap: 9px;
+      }
+      nav button span {
+        font: 500 11px system-ui;
+        opacity: 0.72;
+      }
+      nav label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 14px 6px 1px;
+        font-size: 13px;
+      }
+      input {
+        accent-color: #008ecf;
+      }
+      #pins button {
+        position: absolute;
+        transform: translate(-50%, -100%);
+        height: 34px;
+        font-size: 13px;
+        padding: 0 13px 0 8px;
+        white-space: nowrap;
+      }
+      #pins button:before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        border-radius: 100%;
+        background: radial-gradient(
+          circle at 35% 22%,
+          white,
+          #45e5ff 27%,
+          #0876d1 70%
+        );
+        box-shadow: 0 0 0 2px white;
+      }
+      #pins button:after {
+        content: "";
+        position: absolute;
+        bottom: -26px;
+        height: 25px;
+        width: 1px;
+        background: white;
+        left: 50%;
+      }
+      footer {
+        position: fixed;
+        bottom: max(22px, env(safe-area-inset-bottom));
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 6px;
+      }
+      #hint {
+        font-size: 13px;
+        padding: 10px 17px;
+      }
+      #skip {
+        height: 38px;
+      }
+      #stick {
+        display: none;
+        pointer-events: auto;
+        touch-action: none;
+        position: fixed;
+        bottom: 36px;
+        left: 28px;
+        border-radius: 100%;
+        width: 106px;
+        height: 106px;
+        align-items: center;
+        justify-content: center;
+        background: #cfefff70;
+      }
+      #stick i {
+        border-radius: 50%;
+        width: 43px;
+        height: 43px;
+      }
+      dialog {
+        padding: 30px;
+        text-align: center;
+        color: inherit;
+        width: min(345px, 92vw);
+      }
+      dialog p {
+        margin: 12px 0 24px;
+      }
+      dialog::backdrop {
+        background: #00345226;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (pointer: coarse) {
+        #stick {
+          display: flex;
+        }
+        footer {
+          justify-content: flex-end;
+          padding-right: 16px;
+        }
+        #hint {
+          max-width: calc(100vw - 164px);
+          font-size: 12px;
+        }
+      }
+      @media (max-width: 600px) {
+        header {
+          left: 10px;
+          right: 10px;
+          top: 12px;
+        }
+        #location {
+          gap: 6px;
+          font-size: 13px;
+          padding-right: 10px;
+        }
+        #menu {
+          padding: 0 12px;
+          font-size: 13px;
+        }
+        #home {
+          margin-right: 1px;
+          width: 38px;
+          height: 38px;
+        }
+        nav {
+          right: 4vw;
+          top: 72px;
+        }
+        nav button {
+          font-size: 13px;
+          padding: 0 7px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div id="pins"></div>
+    <header>
+      <div class="glass" id="location">
+        <i class="blue"
+          ><svg viewBox="0 0 24 24">
+            <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" /></svg
+        ></i>
+        <div><small>PAPER DEN</small><span>中央天穹大厅</span></div>
+      </div>
+      <div>
+        <button class="glass" id="home" aria-label="回到大厅" title="回到大厅">
+          <svg viewBox="0 0 24 24">
+            <path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9" />
+          </svg>
+        </button>
+        <button class="glass" id="menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <path d="m17 7-3 7-7 3 3-7z" /></svg
+          >全馆导览
+        </button>
+      </div>
+    </header>
+    <nav class="glass" hidden>
+      <div></div>
+      <label><input type="checkbox" />快速抵达</label>
+    </nav>
+    <footer>
+      <span class="glass" id="hint">正在打开云穹图书馆…</span
+      ><button class="blue" id="skip" hidden>抵达</button>
+    </footer>
+    <div class="glass" id="stick"><i class="blue"></i></div>
+    <dialog>
+      <small>PAPER DEN</small>
+      <h2></h2>
+      <p></p>
+      <button class="blue">继续探索</button>
+    </dialog>
+    <script src="../v4/three.min.js"></script>
+    <script src="map.js"></script>
+    <script src="world.js"></script>
+    <script src="view.js"></script>
+  </body>
+</html>
