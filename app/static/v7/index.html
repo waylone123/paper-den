@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"
     />
-    <title>云穹图书馆 · Paper Den</title>
+    <title>环廊图书馆 · Paper Den</title>
     <link rel="icon" href="data:," />
     <style>
       * {
@@ -320,6 +320,48 @@
           padding: 0 7px;
         }
       }
+      body.indoor {
+        color: #34393e;
+        font-family: system-ui, sans-serif;
+      }
+      .indoor .glass,
+      .indoor dialog {
+        background: #fffffff0;
+        border: 1px solid #fff9;
+        box-shadow: 0 4px 21px #2222;
+        border-radius: 9px;
+      }
+      .indoor .blue,
+      .indoor button:hover,
+      .indoor button[aria-expanded="true"] {
+        background: #364048;
+        color: white;
+        box-shadow: none;
+      }
+      .indoor small {
+        color: #63696b;
+      }
+      .indoor #stick {
+        border-radius: 50%;
+      }
+      .indoor nav div button:last-child {
+        grid-column: auto;
+        justify-content: start;
+      }
+      .indoor nav button {
+        border-radius: 5px;
+        font-weight: 500;
+      }
+      .indoor nav h3 {
+        font: 600 12px system-ui;
+        margin: 12px 8px 5px;
+      }
+      nav a {
+        display: block;
+        color: inherit;
+        margin: 15px 8px 3px;
+        font-size: 13px;
+      }
     </style>
   </head>
   <body>
@@ -334,7 +376,7 @@
         <div><small>PAPER DEN</small><span>潮汐书庭</span></div>
       </div>
       <div>
-        <button class="glass" id="home" aria-label="回到大厅" title="回到大厅">
+        <button class="glass" id="home" aria-label="回到入口" title="回到入口">
           <svg viewBox="0 0 24 24">
             <path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9" />
           </svg>
@@ -371,8 +413,25 @@
       <button class="blue">继续探索</button>
     </dialog>
     <script src="../v4/three.min.js"></script>
-    <script src="map.js"></script>
-    <script src="world.js"></script>
-    <script src="view.js"></script>
+    <script>
+      const landscape = new URLSearchParams(location.search).has("tide");
+      if (!landscape) {
+        document.body.classList.add("indoor");
+        document.querySelector("#location span").textContent = "1F · 环形书廊";
+        document.querySelector("#hint").textContent = "正在打开图书馆…";
+      }
+      const link = document.createElement("a");
+      link.href = landscape ? "./" : "?tide";
+      link.textContent = landscape ? "返回环廊图书馆" : "前往潮汐书庭与旧馆";
+      document.querySelector("nav").append(link);
+      for (const name of landscape
+        ? ["map", "world", "view"]
+        : ["plan", "hall", "tour"]) {
+        const script = document.createElement("script");
+        script.async = false;
+        script.src = name + ".js";
+        document.body.append(script);
+      }
+    </script>
   </body>
 </html>

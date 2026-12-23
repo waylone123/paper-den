@@ -1,0 +1,402 @@
+(() => {
+  const T = THREE,
+    $ = (s) => document.querySelector(s),
+    canvas = $("canvas"),
+    renderer = new T.WebGLRenderer({ canvas, antialias: true }),
+    camera = new T.PerspectiveCamera(62, 1, 0.025, 54),
+    hall = buildHall(T, renderer);
+  let pos = origin,
+    yaw = pos[0] + 1.35,
+    pitch = -0.04;
+  // In camera space a few centimetres of occlusion ground thin spines and shelves.
+  // Keep the radius in metres so it does not scale with the viewport.
+  const rt = new T.WebGLRenderTarget(1, 1, {
+    depthTexture: new T.DepthTexture(1, 1),
+    samples: matchMedia("(pointer:coarse)").matches ? 0 : 2,
+  });
+  const post = new T.Scene(),
+    ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const finish = new T.ShaderMaterial({
+    uniforms: {
+      frame: { value: rt.texture },
+      depth: { value: rt.depthTexture },
+      pixel: { value: new T.Vector2() },
+      proj: { value: camera.projectionMatrixInverse },
+    },
+    vertexShader: `varying vec2 q;
+ void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader: `varying vec2 q;uniform sampler2D frame,depth;uniform vec2 pixel;uniform mat4 proj;
+ vec3 positionAt(vec2 p){
+  vec4 v=proj*vec4(p*2.-1.,texture2D(depth,p).x*2.-1.,1.);
+  return v.xyz/v.w;
+ }
+ void main(){
+  vec3 p=positionAt(q);
+  vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+  vec2 dir=vec2(cos(noise*6.28),sin(noise*6.28));
+  float occ=0.;
+  vec3 light=vec3(0.);
+  for(int i=0;i<14;i++){
+   float u=(float(i)+.5)/14.;
+   vec2 offset=dir*pixel;
+   vec3 v=positionAt(q+offset*(1.5+u*u*.16/(-p.z*pixel.y)))-p;
+   occ+=max(0.,dot(n,v)/(.002+length(v))-.075)*max(0.,1.-length(v)*3.);
+   light+=smoothstep(.81,1.,texture2D(frame,q+offset*(2.+u*21.)).rgb);
+   dir=mat2(-.737,.676,-.676,-.737)*dir;
+  }
+  vec3 c=texture2D(frame,q).rgb;
+  c*=1.-min(.46,occ*.109);
+  c+=light*.004;
+  c=(c-.55)*1.055+.55;
+  c*=vec3(.982,.995,1.)*(1.-.143*dot(q-.5,q-.5));
+  gl_FragColor=vec4(c+(noise-.5)*.023,1.);
+ }`,
+  });
+  post.add(new T.Mesh(new T.PlaneGeometry(2, 2), finish));
+  const motion = new T.WebGLRenderTarget(1, 1, {
+    depthTexture: new T.DepthTexture(1, 1),
+  });
+  function render(moving = false) {
+    const target = moving ? motion : rt;
+    finish.uniforms.pixel.value.set(1 / target.width, 1 / target.height);
+    finish.uniforms.frame.value = target.texture;
+    finish.uniforms.depth.value = target.depthTexture;
+    const [a, r, f] = pos;
+    camera.position.set(Math.sin(a) * r, 1.57 + f * rise, Math.cos(a) * r);
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+    hall.update(...pos);
+    renderer.setRenderTarget(target);
+    renderer.render(hall.scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.render(post, ortho);
+  }
+  function resize() {
+    const scale = Math.min(
+      devicePixelRatio,
+      Math.sqrt(
+        (matchMedia("(pointer:coarse)").matches ? 620000 : 1550000) /
+          (innerWidth * innerHeight),
+      ),
+    );
+    const w = Math.round(innerWidth * scale),
+      h = Math.round(innerHeight * scale);
+    renderer.setSize(w, h, false);
+    rt.setSize(w, h);
+    motion.setSize(Math.round(w * 0.74), Math.round(h * 0.74));
+    camera.aspect = innerWidth / innerHeight;
+    camera.fov = camera.aspect < 1 ? 79 : 60;
+    camera.updateProjectionMatrix();
+    render();
+  }
+  onresize = resize;
+  resize();
+  document.body.dataset.ready = "1";
+  const nav = $("nav"),
+    menu = $("#menu"),
+    hint = $("#hint"),
+    dialog = $("dialog"),
+    skip = $("#skip"),
+    stick = $("#stick"),
+    quick = $("input"),
+    label = $("#location span");
+  $("#aisle").remove();
+  $("#signs").parentElement.remove();
+  quick.checked = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const help = matchMedia("(pointer:coarse)").matches
+    ? "摇杆移动 · 滑动转向"
+    : "WASD 移动　·　拖动转向　·　点击地面行走";
+  hint.textContent = help;
+  let trip = null,
+    drag = null,
+    joy = null,
+    sx = 0,
+    sy = 0,
+    last = 0,
+    raf = 0;
+  const keys = new Set();
+  function menuOpen(v) {
+    nav.hidden = !v;
+    menu.setAttribute("aria-expanded", v);
+  }
+  menu.onclick = () => menuOpen(nav.hidden);
+  function cancel() {
+    if (trip) animate();
+    trip = null;
+    skip.hidden = true;
+    hint.textContent = help;
+  }
+  function animate() {
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+  function panel(f, id) {
+    $("h2").textContent = rooms[f][id];
+    $("dialog p").textContent = f + 1 + "F · " + (101 + f * 100 + id) + " 室";
+    dialog.showModal();
+  }
+  $("dialog button").onclick = () => dialog.close();
+  function updateLocation() {
+    const [a, r, f] = pos;
+    label.textContent =
+      Math.round(f) +
+      1 +
+      "F · " +
+      (r > 10.24
+        ? rooms[Math.round(f)][room(a)]
+        : r < 7.3
+          ? "中庭楼梯"
+          : "环形书廊");
+  }
+  function arrive() {
+    const { f, id, path, target } = trip;
+    pos = path.at(-1);
+    yaw = target;
+    pitch = id >= 0 ? -0.15 : id === -2 ? 0.27 : id === -3 ? pitch : -0.04;
+    cancel();
+    updateLocation();
+    animate();
+    if (id >= 0) panel(f, id);
+  }
+  skip.onclick = arrive;
+  function travel(path, f, id, target) {
+    menuOpen(false);
+    const distances = [0];
+    for (let i = 1; i < path.length; i++) {
+      const [a, r, h] = path[i],
+        b = path[i - 1];
+      distances.push(
+        distances.at(-1) +
+          Math.hypot((a - b[0]) * r, r - b[1], rise * (h - b[2])),
+      );
+    }
+    const length = distances.at(-1);
+    trip = {
+      f,
+      id,
+      path,
+      target,
+      distances,
+      length,
+      time: 0,
+      duration: Math.min(10, 1.05 + length * 0.18),
+      tilt: pitch,
+    };
+    skip.hidden = false;
+    hint.textContent = id >= 0 ? "前往 " + rooms[f][id] : "前往目的地";
+    if (quick.checked) arrive();
+    animate();
+  }
+  function go(f, id) {
+    if (id >= 0 && pos[1] > 10.24 && room(pos[0]) === id && pos[2] === f) {
+      menuOpen(false);
+      cancel();
+      panel(f, id);
+      return;
+    }
+    const path = [pos, ...routeTo(pos, f, id)];
+    travel(
+      path,
+      f,
+      id,
+      id === -1 ? origin[0] + 1.35 : id === -2 ? f * PI : id * bay + PI,
+    );
+  }
+  $("#home").onclick = () => go(0, -1);
+  const list = $("nav div");
+  list.style.display = "block";
+  rooms.forEach((floor, f) => {
+    const heading = document.createElement("h3");
+    heading.textContent =
+      f + 1 + "F　" + ["综合藏书", "研究与资料", "安静阅览"][f];
+    const group = document.createElement("div");
+    list.append(heading, group);
+    [...floor, "中庭楼梯"].forEach((name, i) => {
+      const b = document.createElement("button");
+      b.innerHTML =
+        "<span>" + (i === 8 ? "↕" : 101 + f * 100 + i) + "</span>" + name;
+      b.onclick = () => go(f, i === 8 ? -2 : i);
+      if (i === 8) b.style.gridColumn = "1/-1";
+      group.append(b);
+    });
+  });
+  list.prepend($(".settings"));
+  function sample(tr, d) {
+    const { path, distances } = tr;
+    let i = 1;
+    while (i < path.length - 1 && distances[i] < d) i++;
+    if (i >= path.length) return path[0];
+    const [a, r, f] = path[i - 1],
+      [b, s, h] = path[i];
+    const u = clamp(
+      (d - distances[i - 1]) / (distances[i] - distances[i - 1] || 1),
+      0,
+      1,
+    );
+    const t = a + (b - a) * u;
+    let level = f;
+    if (h !== f) {
+      const base = Math.floor(Math.min(h, f));
+      level = base + stairHeight(wrap(t - base * PI - PI / 2) + PI / 2);
+    }
+    return [t, r + (s - r) * u, level];
+  }
+  function move(dx, dz) {
+    const [a, r] = pos;
+    const da = (dx * Math.cos(a) - dz * Math.sin(a)) / r,
+      dr = dx * Math.sin(a) + dz * Math.cos(a);
+    pos = step(pos, da, 0);
+    pos = step(pos, 0, dr);
+  }
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+    if (trip) {
+      const t = trip,
+        u = Math.min(1, (t.time += dt) / t.duration);
+      const d = t.length * u * u * (3 - 2 * u);
+      pos = sample(t, d);
+      const [a, r] = pos,
+        [b, s] = sample(t, d + 1.6);
+      const look = Math.atan2(
+        r * Math.sin(a) - s * Math.sin(b),
+        r * Math.cos(a) - s * Math.cos(b),
+      );
+      const blend = clamp((t.length - d) / 2, 0, 1) * clamp((1 - u) * 5, 0, 1);
+      const wanted =
+        t.id === -3 ? t.target : t.target + wrap(look - t.target) * blend;
+      yaw += wrap(wanted - yaw) * Math.min(1, dt * 7 + u ** 25);
+      const tilt =
+        t.id >= 0 ? -0.15 : t.id === -2 ? 0.27 : t.id === -3 ? t.tilt : -0.04;
+      pitch = t.tilt + (tilt - t.tilt) * u;
+      if (u === 1) arrive();
+    } else if (!dialog.open) {
+      yaw += (keys.has("ArrowLeft") - keys.has("ArrowRight")) * dt * 1.8;
+      pitch = clamp(
+        pitch + (keys.has("ArrowUp") - keys.has("ArrowDown")) * dt,
+        -1.3,
+        1.3,
+      );
+      const x = sx + keys.has("KeyD") - keys.has("KeyA"),
+        z = sy + keys.has("KeyW") - keys.has("KeyS");
+      const speed = (dt * 2.35) / Math.max(1, Math.hypot(x, z));
+      move(
+        (x * Math.cos(yaw) - z * Math.sin(yaw)) * speed,
+        (-x * Math.sin(yaw) - z * Math.cos(yaw)) * speed,
+      );
+    }
+    updateLocation();
+    const moving = !!(trip || keys.size || sx || sy);
+    render(moving);
+    if (moving) animate();
+  }
+  onkeydown = (e) => {
+    if (e.code === "Escape") {
+      menuOpen(false);
+      cancel();
+    }
+    if (
+      !dialog.open &&
+      /^(Key[ASDW]|Arrow(Left|Right|Up|Down))$/.test(e.code)
+    ) {
+      e.preventDefault();
+      keys.add(e.code);
+      cancel();
+      animate();
+    }
+  };
+  onkeyup = (e) => keys.delete(e.code);
+  function release() {
+    joy = null;
+    sx = sy = 0;
+    stick.firstElementChild.style.transform = "";
+  }
+  onblur = () => {
+    keys.clear();
+    drag = null;
+    release();
+  };
+  stick.onpointerdown = (e) => {
+    cancel();
+    joy = e.pointerId;
+    stick.setPointerCapture(joy);
+    stick.onpointermove(e);
+  };
+  stick.onpointermove = (e) => {
+    if (joy !== e.pointerId) return;
+    const b = stick.getBoundingClientRect(),
+      x = e.clientX - b.left - b.width / 2,
+      y = e.clientY - b.top - b.height / 2,
+      m = Math.max(34, Math.hypot(x, y));
+    sx = x / m;
+    sy = -y / m;
+    stick.firstElementChild.style.transform =
+      "translate(" + sx * 34 + "px," + -sy * 34 + "px)";
+    animate();
+  };
+  stick.onpointerup = stick.onpointercancel = release;
+  canvas.addEventListener("touchstart", (e) => e.preventDefault(), {
+    passive: false,
+  });
+  canvas.onpointerdown = (e) => {
+    if (!nav.hidden) {
+      menuOpen(false);
+      return;
+    }
+    cancel();
+    canvas.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId, yaw, pitch };
+  };
+  canvas.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    yaw = drag.yaw - (e.clientX - drag.x) * 0.004;
+    pitch = clamp(drag.pitch - (e.clientY - drag.y) * 0.004, -1.36, 1.36);
+    animate();
+  };
+  canvas.onpointercancel = () => (drag = null);
+  canvas.onpointerup = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const tap = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7;
+    drag = null;
+    if (!tap) return;
+    const ray = new T.Raycaster();
+    ray.setFromCamera(
+      {
+        x: (e.clientX / innerWidth) * 2 - 1,
+        y: 1 - (e.clientY / innerHeight) * 2,
+      },
+      camera,
+    );
+    const [a, r, h] = pos,
+      f = Math.round(h);
+    const { direction: v, origin: o } = ray.ray;
+    const path = [pos];
+    let p = pos;
+    for (let d = 0.04; d < 20; d += 0.04) {
+      const x = o.x + d * v.x,
+        z = o.z + d * v.z,
+        b = Math.atan2(x, z),
+        s = Math.hypot(x, z);
+      if (
+        s > 9.57 &&
+        s < 10.75 &&
+        Math.abs(offset(b)) < 0.104 &&
+        r < 10.25 &&
+        o.y + d * v.y > f * rise + 0.1
+      ) {
+        go(f, room(b));
+        return;
+      }
+      if (o.y + d * v.y <= p[2] * rise + 0.02) break;
+      const q = step(p, wrap(b - p[0]), s - p[1]);
+      if (Math.abs(q[1] - s) > 0.001 || Math.abs(wrap(q[0] - b)) > 0.001) break;
+      p = q;
+      path.push(p);
+    }
+    if (r > 10.25 && v.y > -0.2) {
+      panel(f, room(a));
+      return;
+    }
+    if (path.length > 5) travel(path, f, -3, yaw);
+  };
+})();

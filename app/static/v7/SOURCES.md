@@ -1,6 +1,10 @@
-# 云穹图书馆 · Paper Den
+# 环廊图书馆 · Paper Den
 
-Serve app/static over HTTP and open /v7/. Run node tests/cloud-library.cjs from the repository root to verify the 110 ordered tours, the sky gate ascent, both sides of each row and the terrace return. The standalone HTML bundles the same runtime and assets for local use. No database, network service or login is required.
+Serve app/static and open /v7/. plan.js describes the three floors, rooms, stair flights and routes in polar coordinates. hall.js batches geometry by material, including a procedural spine atlas, acrylic partitions and a window panorama from ../v6/light.jpg. tour.js handles first-person movement, destination selection and depth-based contact shadows. Run node tests/hall.cjs from the repository root. The former landscape is still available via the guide.
+
+## 云穹图书馆
+
+Serve app/static over HTTP and open /v7/?tide. Run node tests/cloud-library.cjs from the repository root to verify the 110 ordered tours, the sky gate ascent, both sides of each row and the terrace return. No database, network service or login is required.
 
 Drag to look. Use WASD, arrows or the touch stick. Pick a floor point for walking. 全馆导览 lists all eleven stops. Escape, a drag or manual movement cancels a tour. 抵达 completes the current tour. 快速抵达 bypasses animation. Functions such as reading, search, train travel and notes are placeholders.
 
