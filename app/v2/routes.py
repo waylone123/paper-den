@@ -177,6 +177,15 @@ def paper_detail(request: Request, paper_id: str = PaperPath):
     return detail
 
 
+@router.get("/papers/{paper_id}/text")
+def cached_paper_text(request: Request, paper_id: str = PaperPath):
+    """Read only the open-access text already retrieved by the fulltext endpoint."""
+    service = _service(request)
+    if service is None or service.store.get_paper(paper_id) is None:
+        return _missing(request, "zh")
+    return {"text": service.store.get_fulltext(paper_id)}
+
+
 @router.post("/papers/{paper_id}/fulltext")
 def paper_fulltext(request: Request, paper_id: str = PaperPath):
     service = _service(request)

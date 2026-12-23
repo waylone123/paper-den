@@ -827,6 +827,15 @@ function buildHall(T, renderer) {
   scene.add(retro.mobile());
   return {
     scene,
+    hitsBooks(ray) {
+      // Only the near faces of the stacks are selectable, never the shelves across the atrium.
+      ray.far = 5.2;
+      return sections.some(
+        (s) =>
+          s.structure.visible &&
+          ray.intersectObject(s.structure, true).length > 0,
+      );
+    },
     update(a, r, f) {
       for (const s of sections) {
         let d = Math.abs(wrap(s.a + bay / 2 - a));

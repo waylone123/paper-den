@@ -27,6 +27,12 @@ Optional environment variables (`.env` is read if present; never commit it):
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | Optional: prefer a configured model for quick-read translation instead of public MyMemory |
 | `RESEARCH_STATE_DB` | Use a different SQLite file (default `data/state.db`; v2 only touches `v2_*` tables) |
 
+## Three-floor library
+
+With the same FastAPI server running, open [/v7/](http://127.0.0.1:8000/v7/) or choose **New wing** in the Library. The Chinese-language research desk opens from the magnifier, a nearby shelf, or a room. Use room 102 for search, 201 for notes, 202 to compare saved papers, 207 for the shelf and 306 for links based on shared authors or tags. Opening a public text retrieves up to the existing extraction limit. The original source remains available where provided.
+
+The desk shares the running server’s v2 SQLite library. A different installation has its own database. Use Library → List for JSON backup and transfer. No account sync is performed. Save edits before reloading the page. A standalone static server can display the scene but cannot serve the research APIs.
+
 ## What you can do
 
 - **Find papers** — ask a clear question in English or Chinese and get results from OpenAlex, Crossref, arXiv and PubMed in parallel, with type / peer-review / open-access badges, citation counts, real match reasons and a live collapsible research log.

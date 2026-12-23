@@ -1,0 +1,293 @@
+.indoor #research {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+body:has(#desk[open]) :is(header, footer, #stick, nav) {
+  visibility: hidden;
+}
+.indoor #desk {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0 3vw 0 auto;
+  margin: auto 0;
+  width: min(552px, 94vw);
+  max-width: 96vw;
+  max-height: 92dvh;
+  overflow: hidden;
+  padding: 0;
+  text-align: left;
+  border-radius: 25px;
+  user-select: text;
+  color: #123d57;
+  border: 1px solid white;
+  background: linear-gradient(145deg, #fffffffa 4%, #d7f5ffef 48%, #e8fff7f5);
+  box-shadow:
+    inset 0 0 3px #fff,
+    0 24px 72px #00376344;
+}
+#desk[open] {
+  display: flex;
+  flex-direction: column;
+}
+#desk::backdrop {
+  background: #11486a28;
+  backdrop-filter: blur(2px);
+}
+#desk .desk-head,
+#desk .desk-tabs,
+#desk .line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#desk .desk-head {
+  justify-content: space-between;
+  padding: 21px 24px 14px;
+  background: linear-gradient(#fff8, #a3ddfb40);
+}
+#desk h2 {
+  font-size: 23px;
+  margin: 3px 0 0;
+  letter-spacing: 0.04em;
+}
+#desk h3 {
+  margin: 19px 0 10px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+#desk h3:first-child {
+  margin-top: 0;
+}
+#desk .desk-tabs {
+  padding: 0 12px;
+  gap: 0;
+  border-bottom: 1px solid #81bfd04a;
+  background: #faffff94;
+}
+#desk button,
+#desk a {
+  border-radius: 19px;
+  min-height: 36px;
+  height: auto;
+  font-size: 13px;
+  padding: 8px 14px;
+  text-decoration: none;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#desk .desk-tabs button {
+  flex: 1;
+  padding: 11px 0;
+  border-radius: 0;
+  white-space: nowrap;
+}
+#desk .desk-tabs [aria-pressed="true"] {
+  color: #046595;
+  box-shadow: inset 0 -3px #0da4cf;
+  background: linear-gradient(transparent, #bdeaff88);
+}
+#desk :is(button, a):focus-visible {
+  outline: 3px solid #1186c9;
+  outline-offset: -3px;
+}
+#desk .desk-body {
+  padding: 19px 23px 23px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: min(380px, 47dvh);
+  overflow-wrap: anywhere;
+}
+#desk p {
+  line-height: 1.7;
+  margin: 7px 0 12px;
+}
+#desk .caption {
+  font-size: 12px;
+  color: #487282;
+}
+#desk .line {
+  margin: 7px 0;
+  justify-content: flex-start;
+}
+#desk .line .caption {
+  margin: 0 auto 0 0;
+}
+#desk button:where(:not(.blue):not(.paper-title):not(:hover):not([aria-pressed])),
+#desk a {
+  color: #075e86;
+  background: #ffffffc9;
+  box-shadow: inset 0 0 0 1px #a8d8ec9c;
+}
+#desk a:hover {
+  text-decoration: underline;
+}
+#desk button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+#desk .desk-body :is(input, textarea, select) {
+  min-width: 0;
+  width: 100%;
+  margin: 4px 0;
+  padding: 11px 13px;
+  font: inherit;
+  border-radius: 13px;
+  border: 1px solid #afdbe9;
+  background: #fff;
+  color: inherit;
+  box-shadow: inset 0 2px 4px #1e67800d;
+  outline-color: #1591c9;
+}
+#desk .ask {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#desk .ask button {
+  flex: none;
+  min-height: 42px;
+}
+#desk .line select {
+  width: auto;
+  max-width: 48%;
+}
+#desk .line input {
+  flex: 1 1 135px;
+}
+#desk textarea {
+  display: block;
+  min-height: 112px;
+  resize: vertical;
+  line-height: 1.55;
+}
+#desk .reader .editor {
+  margin: 16px 0;
+  padding: 15px;
+  border-radius: 16px;
+  background: #c8ebf37d;
+}
+#desk .reader h3 {
+  font-size: 18px;
+}
+#desk .editor h3 {
+  font-size: 14px;
+  margin: 0 0 5px;
+}
+#desk .choice {
+  width: 100%;
+  border-radius: 14px;
+  justify-content: flex-start;
+  margin: 4px 0;
+  text-align: left;
+  padding: 13px 15px;
+}
+#desk .record {
+  margin: 10px 0;
+  padding: 13px 16px;
+  border-radius: 16px;
+  border: 1px solid #fff;
+  background: #ffffffcf;
+}
+#desk .record .caption {
+  margin: 0 0 5px;
+}
+#desk .record .line {
+  margin: 9px 0 0;
+  gap: 5px;
+}
+#desk .record .line .caption {
+  margin: 0 4px;
+}
+#desk .record .paper-title {
+  color: #0a374f;
+  background: transparent;
+  box-shadow: none;
+  font-size: 15px;
+  padding: 0;
+  text-align: left;
+  border-radius: 0;
+  min-height: 0;
+}
+#desk .record .paper-title:hover {
+  color: #0079b2;
+  text-decoration: underline;
+}
+#desk .line .read:not(:hover) {
+  background: #dcf4ff;
+}
+#desk .paper-copy {
+  white-space: pre-wrap;
+}
+#desk .excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#desk .desk-message:not(:empty) {
+  padding: 10px 22px;
+  color: #24553c;
+  background: #e0f6c6;
+}
+#desk .links .caption {
+  border-left: 2px solid #60c6d6;
+  margin: 0 16px;
+  padding: 7px 10px;
+}
+#desk .links .center-paper {
+  background: #baf1e1;
+}
+@media (max-width: 610px) {
+  .indoor #research {
+    padding: 0;
+    width: 38px;
+    height: 40px;
+    margin-right: 0;
+  }
+  #research span {
+    display: none;
+  }
+  .indoor #desk {
+    right: 2vw;
+    width: 96vw;
+    max-height: 94dvh;
+    border-radius: 20px;
+  }
+  #desk .desk-head {
+    padding: 15px 17px 10px;
+  }
+  #desk .desk-body {
+    padding: 13px;
+    min-height: min(300px, 34dvh);
+  }
+  #desk .desk-body :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  #desk h2 {
+    font-size: 19px;
+  }
+  #desk .desk-tabs {
+    padding: 0 6px;
+  }
+  #desk .ask button {
+    padding: 8px 10px;
+  }
+}
+@media (max-width: 364px) {
+  .indoor #home {
+    display: none;
+  }
+}
+@media (max-height: 460px) {
+  #desk .desk-head {
+    padding: 4px 16px;
+  }
+  #desk .desk-head small {
+    display: none;
+  }
+  #desk .desk-body {
+    min-height: 0;
+  }
+}

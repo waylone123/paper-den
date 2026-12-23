@@ -278,7 +278,10 @@ def test_fulltext_fetch_failure_fallback_and_translation_failure(settings, fake_
             return {"status": "ok", "error": "", "url": "https://repo.example/a.pdf", "text": text, "sections": []}
 
         monkeypatch.setattr(service_module, "fetch_open_access_text", good_fetch)
+        assert client.get(f"/api/v2/papers/{a_id}/text").json() == {"text": ""}
+        assert client.get("/api/v2/papers/p_missing/text").status_code == 404
         detail = client.post(f"/api/v2/papers/{a_id}/fulltext").json()
+        assert client.get(f"/api/v2/papers/{a_id}/text").json()["text"] == good_fetch(None)["text"]
         assert detail["fulltext"]["has_fulltext"] is True and detail["fulltext"]["status"] == "ok"
         assert detail["evidence"]["methods"]["location"].startswith("Full text · Methods")
         assert "240 esports players" in detail["evidence"]["methods"]["text"]
@@ -364,3 +367,19 @@ def test_static_v2_shell_and_local_assets_are_served(settings):
             resp = client.get(asset)
             assert resp.status_code == 200, asset
         assert client.get("/static/v2/media/den-hero.mp4").headers["content-type"].startswith("video/mp4")
+
+def test_gallery_and_workspace_share_the_library(settings, fake_sources):
+    with TestClient(create_app(settings)) as client:
+        page = client.get("/v7/")
+        assert page.status_code == 200 and 'id="research"' in page.text
+        for asset in ("v7/desk.js", "v7/desk.css", "v4/three.min.js", "v5/sky.jpg", "v6/layout.json"):
+            assert client.get("/" + asset).status_code == 200
+        assert "/v7/" in client.get("/static/v4/library.js").text
+        paper = client.post("/api/v2/search", json={"query": "睡眠不足对记忆力的影响"}).json()["results"][0]
+        pid = paper["id"]
+        payload = {"paper_id": pid, "note": "复查研究方法", "tags": ["记忆力"]}
+        assert client.post("/api/v2/library", json=payload).status_code == 200
+        client.patch(f"/api/v2/library/{pid}", json={"note": "已复查"})
+    with TestClient(create_app(settings)) as client:
+        entry = client.get("/api/v2/library").json()["papers"][0]
+        assert (entry["paper_id"], entry["note"], entry["tags"]) == (pid, "已复查", ["记忆力"])

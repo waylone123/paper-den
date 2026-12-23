@@ -1,0 +1,839 @@
+// The 3D rooms are entry points into one Paper Den library. The v2 service
+// owns the records; only unsaved edits and transient navigation stay here.
+function researchDesk(dialog) {
+  const tabs = {
+    find: "检索",
+    shelf: "书架",
+    notes: "笔记",
+    compare: "对读",
+    map: "关联",
+    history: "历史",
+  };
+  const stations = [
+    "find",
+    "find",
+    "find",
+    "find",
+    "find",
+    "find",
+    "find",
+    "shelf",
+    "notes",
+    "compare",
+    "shelf",
+    "history",
+    "find",
+    "notes",
+    "shelf",
+    "shelf",
+    "shelf",
+    "notes",
+    "shelf",
+    "shelf",
+    "notes",
+    "map",
+    "notes",
+    "shelf",
+  ];
+  const topics = {
+    0: ["Climate change adaptation", "large language models in education"],
+    2: ["珊瑚礁与气候变化", "Biodiversity and ecosystem stability"],
+    3: ["图书馆的自然采光", "Daylighting in public libraries"],
+    4: ["Visual perception and color", "Generative models for art"],
+    5: ["社交媒体与心理健康", "Social media and adolescent well-being"],
+    6: ["Historical geography of cities", "Urban growth and land use"],
+    12: ["虚拟现实与学习", "Augmented reality in education"],
+  };
+  const dimensions = {
+    object: "研究对象",
+    methods: "研究方法",
+    results: "研究结果",
+    limitations: "局限",
+  };
+  const el = (tag, text, cls) => {
+    const n = document.createElement(tag);
+    if (text != null) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  };
+  function button(text, click, cls = "") {
+    const b = el("button", text, cls);
+    b.type = "button";
+    b.onclick = click;
+    return b;
+  }
+  function input(label, value = "", limit = 500, type = "input") {
+    const n = el(type);
+    n.placeholder = label;
+    n.setAttribute("aria-label", label);
+    n.value = value;
+    n.maxLength = limit;
+    return n;
+  }
+  function link(label, href) {
+    if (!/^https?:\/\//i.test(href)) return null;
+    const a = el("a", label + " ↗");
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  }
+  const row = (...nodes) => {
+    const n = el("div", null, "line");
+    n.append(...nodes.filter(Boolean));
+    return n;
+  };
+  const caption = (t) => el("p", t, "caption");
+  function select(name, entries, value) {
+    const s = el("select");
+    s.setAttribute("aria-label", name);
+    for (const [key, label] of entries) s.add(new Option(label, key));
+    s.value = value;
+    return s;
+  }
+  const header = el("div", null, "desk-head"),
+    title = el("h2"),
+    place = el("small");
+  const heading = el("div");
+  heading.append(place, title);
+  header.append(
+    heading,
+    button("回到馆内", () => dialog.close(), "close"),
+  );
+  const bar = el("div", null, "desk-tabs"),
+    body = el("div", null, "desk-body"),
+    notice = el("div", null, "desk-message");
+  notice.setAttribute("role", "status");
+  dialog.id = "desk";
+  dialog.setAttribute("aria-label", "Paper Den 研究台");
+  dialog.replaceChildren(header, bar, notice, body);
+  dialog.onclick = (e) => {
+    if (e.target === dialog) {
+      const r = dialog.getBoundingClientRect();
+      if (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      )
+        dialog.close();
+    }
+  };
+  let library = { papers: [], searches: [], comparisons: [], collections: [] };
+  let station = -1,
+    tab = "find",
+    query = "",
+    sort = "relevance",
+    result = null,
+    filter = "",
+    group = "",
+    epoch = 0;
+  const drafts = new Map(),
+    comparisons = new Map();
+  const saved = (id) => library.papers.find((e) => e.paper_id === id);
+  const tell = (text = "") => {
+    notice.textContent = text;
+  };
+  const path = (id) => "/papers/" + encodeURIComponent(id);
+  async function api(url, payload, method = payload ? "POST" : "GET") {
+    const ctrl = new AbortController();
+    const timeout = setTimeout(() => ctrl.abort(), 60000);
+    try {
+      const res = await fetch("/api/v2" + url, {
+        method,
+        signal: ctrl.signal,
+        cache: "no-store",
+        ...(payload
+          ? {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            }
+          : {}),
+      });
+      if (!res.headers.get("content-type")?.includes("application/json"))
+        throw Error("请通过 Paper Den 服务打开图书馆。");
+      const data = await res.json();
+      if (!res.ok || data.status === "error")
+        throw Error(data.message || "请求未完成，请重试。");
+      return data;
+    } catch (e) {
+      if (ctrl.signal.aborted) throw Error("请求超时，请稍后再试。");
+      if (e instanceof TypeError)
+        throw Error("无法连接研究服务，请检查网络后重试。");
+      throw e;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  // A late response must not replace the next room, paper or search.
+  function page(...items) {
+    ++epoch;
+    tell();
+    body.replaceChildren(...items);
+    body.scrollTop = 0;
+    return epoch;
+  }
+  dialog.onclose = () => {
+    ++epoch;
+  };
+  async function load(label, request, success, retry) {
+    const id = page(el("p", label, "loading"));
+    try {
+      const data = await request();
+      if (epoch === id && dialog.open) success(data);
+    } catch (e) {
+      if (epoch === id) page(caption(e.message), button("重试", retry, "blue"));
+    }
+  }
+  function show(tabName) {
+    tab = tabName;
+    for (const b of bar.children)
+      b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
+    if (tab === "find") find();
+    else if (tab === "history") historyList();
+    else if (tab === "compare") compare();
+    else if (tab === "map") connections();
+    else shelf();
+  }
+  for (const [key, name] of Object.entries(tabs)) {
+    const b = button(name, () => {
+      filter = "";
+      group = "";
+      show(key);
+    });
+    b.dataset.tab = key;
+    bar.append(b);
+  }
+  function search(text, choice, skip = false) {
+    query = text.trim();
+    if (!query) {
+      tell("先输入一个研究问题。");
+      return;
+    }
+    result = null;
+    const id = page(
+      el("p", "正在检索 OpenAlex、Crossref、arXiv 和 PubMed…", "loading"),
+      button("返回检索", find),
+    );
+    api("/search", { query, sort, choice, skip_clarification: skip })
+      .then((data) => {
+        if (epoch !== id) return;
+        result = data;
+        library.searches = [
+          {
+            id: data.search_id,
+            query: data.original_query,
+            result_count: data.results.length,
+            status: data.status,
+          },
+          ...library.searches,
+        ].slice(0, 20);
+        find();
+      })
+      .catch((e) => {
+        if (epoch === id) {
+          find();
+          tell(e.message);
+        }
+      });
+  }
+  function find() {
+    const form = el("form", null, "ask");
+    const q = input("输入研究问题或论文关键词", query);
+    q.type = "search";
+    q.required = true;
+    q.oninput = () => {
+      query = q.value;
+    };
+    const submit = el("button", "检索论文", "blue");
+    form.append(q, submit);
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      search(q.value);
+    };
+    const order = select(
+      "排序",
+      [
+        ["relevance", "相关性"],
+        ["newest", "最新发表"],
+        ["cited", "高被引"],
+      ],
+      sort,
+    );
+    order.onchange = () => {
+      sort = order.value;
+      if (q.value.trim()) search(q.value);
+    };
+    page(form);
+    if (!result) {
+      body.append(
+        row(caption("中英文检索 · 四个学术来源"), order),
+        el("h3", topics[station] ? "本室选题" : "试试这些问题"),
+      );
+      for (const t of topics[station] || [
+        "睡眠不足对记忆力的影响",
+        "Artificial intelligence in education",
+        "Climate change and biodiversity",
+      ])
+        body.append(button(t + "  ↗", () => search(t), "choice"));
+      if (library.searches.length) {
+        body.append(el("h3", "最近检索"));
+        for (const s of library.searches.slice(0, 3)) body.append(replay(s));
+      }
+      return;
+    }
+    const data = result;
+    body.append(
+      row(
+        button("新检索", () => {
+          result = null;
+          query = "";
+          find();
+          body.querySelector("input").focus();
+        }),
+        order,
+      ),
+    );
+    if (data.status === "clarify") {
+      body.append(el("h3", "选择研究方向"));
+      for (const { id, label } of data.options)
+        body.append(
+          button(
+            label,
+            () => search(data.original_query, { id, label }),
+            "choice",
+          ),
+        );
+      body.append(
+        button("跳过，宽泛检索", () =>
+          search(data.original_query, undefined, true),
+        ),
+      );
+      return;
+    }
+    const count = data.results.length;
+    body.append(
+      el(
+        "h3",
+        count ? count + " 篇 · " + data.original_query : "没有直接匹配的论文",
+      ),
+    );
+    if (!count) body.append(caption(data.message));
+    if (data.offline_fallback)
+      body.append(caption("在线来源暂不可用，以下为离线样例。"));
+    else if (data.warnings?.length)
+      body.append(caption(data.warnings.join(" ")));
+    for (const paper of data.results) body.append(card(paper));
+  }
+  function replay(s) {
+    return button(
+      s.query +
+        "  ·  " +
+        (s.status === "clarify" ? "待细化" : s.result_count + " 篇"),
+      () => {
+        load(
+          "正在打开历史记录…",
+          () => api("/searches/" + encodeURIComponent(s.id)),
+          (data) => {
+            result = data;
+            query = data.original_query;
+            sort = data.sort || "relevance";
+            show("find");
+          },
+          historyList,
+        );
+      },
+      "choice",
+    );
+  }
+  function historyList() {
+    page(el("h3", "最近检索"));
+    if (!library.searches.length) return empty("检索后可以在这里重看结果。");
+    body.append(...library.searches.map(replay));
+  }
+  function empty(text) {
+    body.append(
+      caption(text),
+      button("去找论文", () => show("find"), "blue"),
+    );
+  }
+  const meta = (p) =>
+    [
+      p.is_offline ? "离线样例" : p.source,
+      p.year,
+      p.venue,
+      p.is_oa ? "开放获取" : "",
+    ]
+      .filter(Boolean)
+      .join("  ·  ");
+  function card(p, entry) {
+    const box = el("article", null, "record");
+    const read = () => reader(p.id);
+    box.append(caption(meta(p)), button(p.title, read, "paper-title"));
+    if (entry?.note) box.append(el("p", entry.note, "excerpt"));
+    if (entry?.tags.length)
+      box.append(caption(entry.tags.map((t) => "#" + t).join("  ")));
+    const actions = row(
+      button(
+        tab === "notes" ? "编辑笔记" : "阅读",
+        () => reader(p.id, tab === "notes"),
+        "read",
+      ),
+    );
+    if (!saved(p.id)) {
+      const save = button("收藏", () =>
+        write(
+          save,
+          () => api("/library", { paper_id: p.id }),
+          (data) => {
+            save.textContent = "已收藏";
+            save.disabled = true;
+          },
+        ),
+      );
+      actions.append(save);
+    } else if (tab === "find") actions.append(caption("已收藏"));
+    if (drafts.has(p.id)) actions.append(caption("有未保存草稿"));
+    box.append(actions);
+    return box;
+  }
+  function remember(entry) {
+    library.papers = [
+      entry,
+      ...library.papers.filter((e) => e.paper_id !== entry.paper_id),
+    ];
+  }
+  function shelf() {
+    const notes = tab === "notes";
+    const q = input("筛选标题、作者、笔记或标签", filter);
+    const collections = select(
+      "分组",
+      [["", "全部分组"], ...library.collections.map((x) => [x.id, x.name])],
+      group,
+    );
+    const list = el("div");
+    page(row(q, collections), list);
+    if (!library.papers.length)
+      return empty(
+        notes
+          ? "先收藏一篇论文，就能在这里写笔记。"
+          : "还没有收藏。检索论文后，点击「收藏」即可加入书架。",
+      );
+    function refresh() {
+      filter = q.value;
+      group = collections.value;
+      const entries = library.papers.filter(
+        (e) =>
+          (!group || e.collection_id === group) &&
+          [e.paper.title, ...e.paper.authors, e.note, ...e.tags]
+            .join(" ")
+            .toLowerCase()
+            .includes(filter.trim().toLowerCase()),
+      );
+      if (notes) entries.sort((a, b) => Number(!!b.note) - Number(!!a.note));
+      list.replaceChildren(
+        el(
+          "h3",
+          notes
+            ? "有笔记 " +
+                entries.filter((e) => e.note).length +
+                " 篇 · 全部 " +
+                entries.length +
+                " 篇"
+            : "我的收藏 · " + entries.length + " 篇",
+        ),
+      );
+      for (const e of entries) list.append(card(e.paper, e));
+    }
+    q.oninput = collections.onchange = refresh;
+    refresh();
+  }
+  async function write(b, request, done) {
+    const id = epoch;
+    b.disabled = true;
+    tell("正在保存…");
+    try {
+      const data = await request();
+      if (data.entry) remember(data.entry);
+      if (epoch === id) {
+        b.disabled = false;
+        tell("已保存");
+        done(data);
+      }
+    } catch (e) {
+      if (epoch === id) {
+        b.disabled = false;
+        tell(e.message);
+      }
+    }
+  }
+  function reader(id, editing = false) {
+    const scroll = body.scrollTop;
+    load(
+      "正在打开论文…",
+      () => api(path(id)),
+      (data) => {
+        const p = data.paper,
+          entry = data.library;
+        const back = button("← 返回" + tabs[tab], () => {
+          show(tab);
+          body.scrollTop = scroll;
+        });
+        const refs = row(
+          link("原始页面", p.url || (p.doi ? "https://doi.org/" + p.doi : "")),
+          link("PDF", p.pdf_url),
+        );
+        const note = input(
+          "记下结论、疑问或下一步想法",
+          drafts.get(id)?.note ?? entry?.note ?? "",
+          4000,
+          "textarea",
+        );
+        const tags = input(
+          "标签，用逗号分隔",
+          drafts.get(id)?.tags ?? entry?.tags.join(", ") ?? "",
+          670,
+        );
+        const edit = el("section", null, "editor");
+        const submit = button(
+          data.saved ? "保存笔记" : "收藏并保存",
+          () => {
+            const raw = tags.value
+              .split(/[,，]/)
+              .map((x) => x.trim())
+              .filter(Boolean);
+            if (raw.length > 16 || raw.some((t) => t.length > 40))
+              return tell("最多 16 个标签，每个不超过 40 字。");
+            const payload = { note: note.value };
+            if (tags.value !== (data.library?.tags || []).join(", "))
+              payload.tags = [...new Set(raw)];
+            const old = drafts.get(id);
+            write(
+              submit,
+              () =>
+                data.saved
+                  ? api("/library/" + encodeURIComponent(id), payload, "PATCH")
+                  : api("/library", { paper_id: id, ...payload }),
+              (res) => {
+                data.saved = true;
+                data.library = res.entry;
+                submit.textContent = "保存笔记";
+                if (drafts.get(id) === old) {
+                  drafts.delete(id);
+                  status.textContent = "笔记已保存";
+                } else tell("已保存上一版，当前仍有修改。");
+              },
+            );
+          },
+          "blue",
+        );
+        const status = caption(drafts.has(id) ? "草稿只在本页保留" : "");
+        note.oninput = tags.oninput = () => {
+          drafts.set(id, { note: note.value, tags: tags.value });
+          status.textContent = "未保存 · 草稿只在本页保留";
+          tell();
+        };
+        edit.append(el("h3", "我的笔记"), note, tags, row(submit, status));
+        const extra = el("section");
+        function evidence(d) {
+          extra.replaceChildren(el("h3", "研究证据"));
+          for (const [key, label] of Object.entries(dimensions)) {
+            const item = d.evidence[key];
+            extra.append(
+              el("strong", label),
+              el("p", item?.text || "来源未报告"),
+            );
+            if (item?.location) extra.append(caption(item.location));
+          }
+        }
+        evidence(data);
+        const quick = el("section"),
+          text = el("section");
+        const full = button(
+          data.fulltext.has_fulltext ? "查看已提取正文" : "获取开放正文",
+          async () => {
+            full.disabled = true;
+            text.replaceChildren(caption("正在读取公开来源…"));
+            try {
+              const d = data.fulltext.has_fulltext
+                ? data
+                : await api(path(id) + "/fulltext", {});
+              if (!d.fulltext.has_fulltext) {
+                text.replaceChildren(
+                  caption("未能取得开放正文，可尝试原始页面。"),
+                );
+                return;
+              }
+              const response = await api(path(id) + "/text");
+              text.replaceChildren(
+                el("h3", "开放正文 · 提取文本，可能不完整"),
+                el("p", response.text, "paper-copy"),
+              );
+              evidence(d);
+              full.hidden = true;
+            } catch (e) {
+              text.replaceChildren(caption(e.message));
+            } finally {
+              full.disabled = false;
+            }
+          },
+        );
+        const brief = button("中文速读", async () => {
+          brief.disabled = true;
+          quick.replaceChildren(caption("正在整理速读…"));
+          try {
+            const q = await api(path(id) + "/quick-read", { language: "zh" });
+            quick.replaceChildren(
+              el(
+                "h3",
+                "速读 · " +
+                  (q.translation === "original" ? "原文" : "中文优先"),
+              ),
+            );
+            for (const part of q.parts || [])
+              quick.append(el("strong", part.label), el("p", part.text));
+            if (q.note) quick.append(caption(q.note));
+            brief.hidden = true;
+          } catch (e) {
+            quick.replaceChildren(caption(e.message));
+          } finally {
+            brief.disabled = false;
+          }
+        });
+        const details = el("div", null, "reader");
+        details.append(
+          caption(meta(p)),
+          el("h3", p.title),
+          caption(p.authors.join(" · ")),
+          refs,
+        );
+        const actions = row(
+          button("写笔记", () => note.focus(), "read"),
+          brief,
+          full,
+        );
+        if (station === 15)
+          actions.append(
+            button("复制引文", async () => {
+              try {
+                await navigator.clipboard.writeText(
+                  [
+                    p.authors.join(", "),
+                    p.year,
+                    p.title,
+                    p.venue,
+                    p.doi || p.url,
+                  ]
+                    .filter(Boolean)
+                    .join(". "),
+                );
+                tell("已复制引文");
+              } catch {
+                tell("复制未成功，可以选中标题手动复制。");
+              }
+            }),
+          );
+        details.append(
+          actions,
+          quick,
+          edit,
+          el("h3", "摘要"),
+          el("p", p.abstract || "来源未提供摘要。"),
+          text,
+          extra,
+        );
+        page(back, details);
+        if (editing) note.focus();
+        full.onclick = scrollAfter(full.onclick, text);
+        brief.onclick = scrollAfter(brief.onclick, quick);
+      },
+      () => reader(id, editing),
+    );
+  }
+  function scrollAfter(fn, target) {
+    return async () => {
+      await fn();
+      if (target.isConnected) target.scrollIntoView({ block: "start" });
+    };
+  }
+  function compare(previous) {
+    page(el("h3", "选取两篇收藏，按原文证据对读"));
+    const options = library.papers.map((e) => [e.paper_id, e.paper.title]);
+    for (const key of ["paper_a", "paper_b"])
+      if (previous && !options.some(([id]) => id === previous[key]))
+        options.push([previous[key], previous[key + "_title"]]);
+    if (options.length >= 2) {
+      const a = select("论文 A", options, previous?.paper_a || options[0][0]);
+      const b = select("论文 B", options, previous?.paper_b || options[1][0]);
+      const dim = select(
+        "对读维度",
+        Object.entries(dimensions),
+        previous?.dimension || "results",
+      );
+      const evidence = el("div"),
+        memo = input(
+          "写下两篇论文的异同",
+          previous?.note || "",
+          2000,
+          "textarea",
+        );
+      const key = () =>
+        [a.value, b.value, dim.value, previous?.id || ""].join("/");
+      memo.oninput = () => {
+        comparisons.set(key(), memo.value);
+        tell("对读草稿只在本页保留");
+      };
+      let sequence = 0;
+      const save = button(
+        "保存对读",
+        () =>
+          write(
+            save,
+            () =>
+              api("/comparisons", {
+                paper_a: a.value,
+                paper_b: b.value,
+                dimension: dim.value,
+                note: memo.value,
+              }),
+            (data) => {
+              comparisons.delete(key());
+              const item = data.comparison;
+              library.comparisons.unshift({
+                ...item,
+                paper_a_title: a.selectedOptions[0].text,
+                paper_b_title: b.selectedOptions[0].text,
+              });
+              compare();
+              tell("已保存对读");
+            },
+          ),
+        "blue",
+      );
+      async function refresh() {
+        memo.value =
+          comparisons.get(key()) ??
+          (previous &&
+          previous.paper_a === a.value &&
+          previous.paper_b === b.value &&
+          previous.dimension === dim.value
+            ? previous.note
+            : "");
+        const turn = ++sequence;
+        save.disabled = true;
+        if (a.value === b.value) {
+          evidence.replaceChildren(caption("请选两篇不同的论文。"));
+          return;
+        }
+        evidence.replaceChildren(caption("正在提取证据…"));
+        try {
+          const pair = await Promise.all([a, b].map((s) => api(path(s.value))));
+          if (turn !== sequence) return;
+          evidence.replaceChildren();
+          for (const d of pair) {
+            const item = d.evidence[dim.value];
+            const box = el("article", null, "record");
+            box.append(
+              el("strong", d.paper.title),
+              el("p", item?.text || "来源未报告"),
+              caption(item?.location || ""),
+            );
+            evidence.append(box);
+          }
+          save.disabled = false;
+        } catch (e) {
+          if (turn === sequence) evidence.replaceChildren(caption(e.message));
+        }
+      }
+      a.onchange = b.onchange = dim.onchange = refresh;
+      body.append(a, b, dim, evidence, memo, save);
+      refresh();
+    } else empty("先在检索结果中收藏两篇论文。");
+    if (library.comparisons.length) body.append(el("h3", "已保存的对读"));
+    for (const c of library.comparisons)
+      body.append(
+        button(
+          c.paper_a_title + "  /  " + c.paper_b_title,
+          () => compare(c),
+          "choice",
+        ),
+      );
+  }
+  function connections() {
+    page(
+      el("h3", "论文关联"),
+      caption("选择一篇收藏，查看有相同标签或共同作者的论文。"),
+    );
+    if (!library.papers.length)
+      return empty("收藏论文后，在笔记里添加标签即可建立关联。");
+    const picker = select(
+      "中心论文",
+      library.papers.map((e) => [e.paper_id, e.paper.title]),
+      library.papers[0].paper_id,
+    );
+    const links = el("div", null, "links");
+    body.append(picker, links);
+    picker.onchange = () => {
+      const current = saved(picker.value);
+      links.replaceChildren(
+        button(
+          current.paper.title,
+          () => reader(picker.value, true),
+          "choice center-paper",
+        ),
+      );
+      let n = 0;
+      for (const e of library.papers) {
+        if (e === current) continue;
+        const matches = [
+          ...e.tags.filter((t) => current.tags.includes(t)).map((t) => "#" + t),
+          ...e.paper.authors.filter((a) => current.paper.authors.includes(a)),
+        ];
+        if (!matches.length) continue;
+        n++;
+        links.append(
+          caption(matches.join(" · ")),
+          button(e.paper.title, () => reader(e.paper_id), "choice"),
+        );
+      }
+      if (!n) links.append(caption("暂时没有关联。点上方标题添加标签。"));
+    };
+    picker.onchange();
+  }
+  window.addEventListener("beforeunload", (e) => {
+    if (drafts.size || comparisons.size) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+  });
+  return (floor, id) => {
+    station = id < 0 ? -1 : floor * 8 + id;
+    const initial = id === -2 ? "shelf" : stations[station] || "find";
+    title.textContent =
+      id === -2 ? "我的书架" : id < 0 ? "研究台" : rooms[floor][id];
+    place.textContent =
+      "PAPER DEN　/　" +
+      (floor + 1) +
+      "F" +
+      (id >= 0 ? "　" + (101 + floor * 100 + id) : "");
+    filter = "";
+    group = "";
+    if (id >= 0 && initial === "find") {
+      query = "";
+      result = null;
+      sort = id === 0 ? "newest" : "relevance";
+    }
+    dialog.showModal();
+    const refresh = () =>
+      load(
+        "正在连接书架…",
+        () => api("/library"),
+        (data) => {
+          library = data;
+          show(initial);
+        },
+        refresh,
+      );
+    refresh();
+  };
+}

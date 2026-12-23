@@ -26,7 +26,7 @@
     canvas.setAttribute('aria-label',tr('三维图书馆，可用下方导览按钮前往各处','3D library. Use the navigation buttons to visit stations.'));
     $('.sky-bar').innerHTML=`<div class="signature"><i></i><strong>${tr('云上图书馆','Aero Library')}</strong><span></span></div>
       <div class="modes">${['guided','free','list'].map(id=>button(id)).join('')}${button('settings')}${button('exit','↗ '+labels.exit)}</div>`;
-    $('.rail').innerHTML=['entrance','shelf','notes','map','ai','compare','window'].map(id=>button(id)).join('');
+    $('.rail').innerHTML=['entrance','shelf','notes','map','ai','compare','window'].map(id=>button(id)).join('')+button('gallery',tr('环廊新馆','New wing'));
     $('.pad').innerHTML=['a','w','s','d'].map((k,i)=>`<button type="button" data-key="${k}" aria-label="${k}">${'←↑↓→'[i]}</button>`).join('');
     $('.wait').textContent=tr('正在打开天窗…','Opening the skylight…');
     sync();
@@ -86,6 +86,7 @@
     else{if(id==='guided')room?.travel('entrance');run();canvas.focus({preventScroll:true})}
   }
   function visit(id,opener=canvas){
+    if(id==='gallery')return window.open('/v7/','_blank','noopener');
     if(end)stopTimer();
     if(id.startsWith('paper:'))return read(papers()[page*pageSize+Number(id.split(':')[1])]?.paper_id,opener);
     if(['guided','free','list'].includes(id))return switchMode(id);

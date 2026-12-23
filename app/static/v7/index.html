@@ -373,6 +373,7 @@
         font-size: 13px;
       }
     </style>
+    <link rel="stylesheet" href="desk.css" />
   </head>
   <body>
     <canvas></canvas>
@@ -386,6 +387,18 @@
         <div><small>PAPER DEN</small><span>潮汐书庭</span></div>
       </div>
       <div>
+        <button
+          hidden
+          id="research"
+          class="glass"
+          aria-label="打开研究台"
+          aria-haspopup="dialog"
+        >
+          <svg viewBox="0 0 24 24">
+            <circle cx="10" cy="10" r="7" />
+            <path d="M15 15l6 6" /></svg
+          ><span>研究台</span>
+        </button>
         <button class="glass" id="home" aria-label="回到入口" title="回到入口">
           <svg viewBox="0 0 24 24">
             <path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9" />
@@ -434,9 +447,17 @@
       link.href = landscape ? "./" : "?tide";
       link.textContent = landscape ? "返回环廊图书馆" : "前往潮汐书庭与旧馆";
       document.querySelector("nav").append(link);
+      if (!landscape) {
+        const main = document.createElement("a");
+        main.href = "/#/library";
+        main.target = "_blank";
+        main.rel = "noopener";
+        main.textContent = "在 Paper Den 管理资料库 ↗";
+        document.querySelector("nav").append(main);
+      }
       for (const name of landscape
         ? ["map", "world", "view"]
-        : ["plan", "retro", "hall", "tour"]) {
+        : ["plan", "retro", "hall", "desk", "tour"]) {
         const script = document.createElement("script");
         script.async = false;
         script.src = name + ".js";

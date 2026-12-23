@@ -38,7 +38,7 @@ def test_shell_exposes_the_confirmed_v2_navigation_language_theme_and_workspace_
         assert needle in html, needle
     # All scripts are local, ordered, and there is no legacy Ask/Papers switch or external asset host.
     scripts = [line.split('src="', 1)[1].split('"', 1)[0] for line in html.splitlines() if "<script" in line and 'src="' in line]
-    assert scripts == ["/static/v2/core.js", "/static/v2/home.js", "/static/v2/views.js", "/static/v2/companions.js", "/static/v2/app.js"]
+    assert scripts == ["/static/v2/core.js", "/static/v2/home.js", "/static/v2/views.js", "/static/v2/companions.js", "/static/v4/library.js", "/static/v2/app.js"]
     assert "fonts.googleapis" not in html and "images.higgs" not in html and "cdn." not in html
     assert "Ask a question" not in html and 'data-mode="ask"' not in html
 
@@ -47,7 +47,7 @@ def test_interface_strings_cover_both_languages_and_actions_follow_the_documente
     core = read("core.js", V2)
     assert '"nav.finder": "Find papers"' in core and '"nav.finder": "找论文"' in core
     assert '"nav.compare": "Compare"' in core and '"nav.compare": "对读"' in core
-    assert '"nav.library": "Library"' in core and '"nav.library": "资料库"' in core
+    assert '"nav.library": "Library"' in core and '"nav.library": "图书馆"' in core
     assert '"nav.prefs": "Preferences"' in core and '"nav.prefs": "偏好"' in core
     assert "den-v2-lang" in core and "den-v2-theme" in core
     # Server-side replies are documented to follow the question language; the client sends the question's own language.

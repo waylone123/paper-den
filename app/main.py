@@ -104,6 +104,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.public_mode:
         application.add_middleware(PublicAccessMiddleware, secret=settings.session_secret)
     application.mount("/static", StaticFiles(directory=STATIC), name="static")
+    # Preserve the library preview URL and its relative asset paths.
+    for version in ("v4", "v5", "v6", "v7"):
+        application.mount(f"/{version}", StaticFiles(directory=STATIC / version, html=True), name=version)
     application.include_router(v2_router)
 
     def v2_error(code: str, message: str) -> dict:

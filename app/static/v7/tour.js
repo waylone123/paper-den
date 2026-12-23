@@ -148,12 +148,18 @@
   function animate() {
     if (!raf) raf = requestAnimationFrame(frame);
   }
+  const desk = researchDesk(dialog);
   function panel(f, id) {
-    $("h2").textContent = rooms[f][id];
-    $("dialog p").textContent = f + 1 + "F · " + (101 + f * 100 + id) + " 室";
-    dialog.showModal();
+    keys.clear();
+    release();
+    drag = null;
+    menuOpen(false);
+    cancel();
+    desk(f, id);
   }
-  $("dialog button").onclick = () => dialog.close();
+  $("#research").hidden = false;
+  $("#research").onclick = () =>
+    panel(Math.round(pos[2]), pos[1] > 10.24 ? room(pos[0]) : -1);
   function updateLocation() {
     const [a, r, f] = pos;
     label.textContent =
@@ -313,6 +319,7 @@
     if (moving) animate();
   }
   onkeydown = (e) => {
+    if (dialog.open) return;
     if (e.code === "Escape") {
       menuOpen(false);
       cancel();
@@ -392,6 +399,10 @@
     const [a, r, h] = pos,
       f = Math.round(h);
     const { direction: v, origin: o } = ray.ray;
+    if (r >= 7.57 && r <= 9.59 && hall.hitsBooks(ray)) {
+      panel(f, -2);
+      return;
+    }
     const path = [pos];
     let p = pos;
     for (let d = 0.04; d < 20; d += 0.04) {
