@@ -22,7 +22,8 @@
   const route = navigatorGrid(),
     coarse = matchMedia("(pointer:coarse)").matches,
     quick = $("input");
-  quick.checked = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const reduced = matchMedia("(prefers-reduced-motion:reduce)");
+  quick.checked = reduced.matches;
   const keys = new Set(),
     project = new T.Vector3(),
     ray = new T.Raycaster();
@@ -82,6 +83,14 @@
     pins.append(p);
     buttons.push(p);
   });
+  const rowList = $("select");
+  const rowName = (n) => "书海 · 第 " + String(n).padStart(2, "0") + " 排";
+  for (let n = 1; n <= 35; n++) rowList.add(new Option(rowName(n), n));
+  $("#terrace").onclick = () => go(1, point(1, 0, 200), "星环露台");
+  $("#row").onclick = () => {
+    const n = Number(rowList.value);
+    go(1, point(1, 0, rowDepth(n) - 2.8), rowName(n));
+  };
   function update() {
     camera.position.set(pos[0], 1.68 + level(...pos) + lift, pos[1]);
     camera.rotation.set(pitch, yaw, 0, "YXZ");
@@ -89,7 +98,18 @@
     const radius = hypot(...pos),
       section = wing(...pos);
     place = radius < 29 ? 0 : section === 3 && radius < 62 ? 9 : section;
-    label.textContent = wings[place][0];
+    let name = wings[place][0];
+    if (place === 1 && radius >= 63) {
+      const n = clamp(
+        pos[1] < 87
+          ? Math.round((pos[1] + 2.8 - 67) / 3.1) + 1
+          : Math.round((pos[1] + 2.8 - 90) / 4) + 8,
+        1,
+        35,
+      );
+      name = pos[1] > 199 ? "星环露台" : rowName(n);
+    }
+    if (label.textContent !== name) label.textContent = name;
     scene.fog.color.set(0xd6f5ff);
     scene.fog.density = 0.01;
     scene.backgroundIntensity = 1.37;
@@ -157,16 +177,16 @@
     animate();
   }
   function arrive() {
-    const { i, path, endYaw, endPitch } = trip;
+    const { i, path, endYaw, endPitch, waypoint } = trip;
     pos = path.at(path.length);
     lift = 0;
     yaw = endYaw;
     pitch = endPitch;
     cancel();
-    if (i > 0 && i !== 9) panel(i);
+    if (i > 0 && i !== 9 && !waypoint) panel(i);
   }
   skip.onclick = arrive;
-  function go(i, target = stop(i)) {
+  function go(i, target = stop(i), waypoint = "") {
     showMenu(false);
     if (
       i === 0 &&
@@ -177,7 +197,8 @@
       cancel();
       return;
     }
-    if (i > 0 && dist(pos, target) < 0.25) {
+    if (!waypoint && i > 0 && dist(pos, target) < 0.25) {
+      cancel();
       panel(i);
       return;
     }
@@ -195,6 +216,7 @@
     trip = {
       i,
       path,
+      waypoint,
       elapsed: 0,
       startYaw: yaw,
       startPitch: pitch,
@@ -204,11 +226,11 @@
       duration:
         i < 0
           ? Math.max(0.35, path.length / 5.8)
-          : clamp(1.6 + path.length / 27, 1.8, 7),
+          : clamp(1.6 + path.length / 26, 2.85, 10),
     };
     skip.hidden = false;
     pins.hidden = true;
-    hint.textContent = i < 0 ? "正在前往" : "前往 " + wings[i][0];
+    hint.textContent = i < 0 ? "正在前往" : "前往 " + (waypoint || wings[i][0]);
     if (quick.checked) arrive();
     animate();
   }
@@ -253,9 +275,16 @@
       f.i === 5 && d > f.path.length - 21
         ? atan2(pos[0], pos[1] + 76)
         : direction;
-    const aim =
-      bearing +
-      delta(f.endYaw - bearing) * ease(clamp((t - 0.68) / 0.29, 0, 1));
+    // Lock the turn direction on the last approach, including a 180° return.
+    const remaining = f.duration - f.elapsed;
+    const settle = Math.min(f.duration * 0.49, 1.65);
+    if (remaining < settle) {
+      f.finish ??= { yaw, pitch, angle: delta(f.endYaw - yaw) };
+      const k = ease(1 - remaining / settle);
+      yaw = f.finish.yaw + f.finish.angle * k;
+      pitch = f.finish.pitch + (f.endPitch - f.finish.pitch) * k;
+      return;
+    }
     const slope = Math.atan2(
       level(...ahead) - level(...behind),
       Math.max(0.01, dist(ahead, behind)),
@@ -264,23 +293,31 @@
       slope +
       0.06 +
       a * [0, 0.16, -0.08, 0.14, 0.05, 0.52, 0.39, -0.07, 0, 0.17][f.i];
-    const blend = ease(clamp((t - 0.69) / 0.3, 0, 1));
+
     // Limit angular velocity even when departing with the destination behind us.
     const enter = ease(clamp(f.elapsed / 0.52, 0, 1));
     const speed = 1 - Math.exp(-dt * 7);
     const maxTurn = dt * 3.6;
-    const heading = f.startYaw + delta(aim - f.startYaw) * enter;
+    f.bearing ??= f.startYaw;
+    f.bearing += delta(bearing - f.bearing);
+    const heading = f.startYaw + (f.bearing - f.startYaw) * enter;
     yaw += clamp(delta(heading - yaw) * speed, -maxTurn, maxTurn);
     pitch += (f.startPitch + (look - f.startPitch) * enter - pitch) * speed;
-    const settle = 1 - Math.exp(-dt * 12 * blend);
-    yaw += delta(f.endYaw - yaw) * settle;
-    pitch += (f.endPitch - pitch) * settle;
   }
+  let idleTimer,
+    worldTime = 0,
+    clockAt = 0,
+    previousMirror = null;
   function animate() {
-    if (!raf) raf = requestAnimationFrame(frame);
+    clearTimeout(idleTimer);
+    if (!raf && !document.hidden) raf = requestAnimationFrame(frame);
   }
   function frame(now) {
     raf = 0;
+    if (document.hidden) return;
+    if (!reduced.matches && clockAt)
+      worldTime += Math.min(0.25, (now - clockAt) * 0.001);
+    clockAt = now;
     const dt = clamp((now - last) / 1000, 0, 0.065);
     last = now;
     if (trip) glide(dt);
@@ -301,15 +338,48 @@
       if (dz && clear(pos, [pos[0], pos[1] + dz])) pos[1] += dz;
     }
     update();
-    const busy = trip || keys.size || sx || sy || drag;
+    const busy =
+      trip || keys.size || sx || sy || drag || (lift > 0.005 && !dialog.open);
+    const changed =
+      !previousMirror ||
+      previousMirror.distanceToSquared(camera.position) > 0.001 ||
+      lastYaw !== yaw ||
+      lastPitch !== pitch;
     const mirror =
-      hypot(...pos) < 32 && (now - refresh > (coarse ? 99 : 60) || !busy);
-    draw(mirror);
-    if (mirror) refresh = now;
+      hypot(...pos) < 32 &&
+      (!previousMirror ||
+        (changed && (!busy || now - refresh > (coarse ? 80 : 40))) ||
+        now - refresh > 650);
+    draw(mirror, worldTime);
+    if (mirror) {
+      refresh = now;
+      previousMirror = camera.position.clone();
+      lastPitch = pitch;
+      lastYaw = yaw;
+    }
     if (trip || keys.size || sx || sy || (lift > 0.005 && !dialog.open))
       animate();
+    else if (
+      !reduced.matches &&
+      !dialog.open &&
+      [0, 1, 2, 4, 7].includes(place)
+    )
+      idleTimer = setTimeout(animate, coarse ? 72 : 46);
   }
+  let lastPitch, lastYaw;
+  dialog.addEventListener("close", animate);
+  reduced.addEventListener("change", animate);
+  document.addEventListener("visibilitychange", () => {
+    clockAt = 0;
+    if (document.hidden) {
+      release();
+      clearTimeout(idleTimer);
+      cancelAnimationFrame(raf);
+      raf = 0;
+    } else animate();
+  });
   function resize() {
+    previousMirror = null;
     const scale = Math.min(
       devicePixelRatio,
       Math.sqrt((coarse ? 680000 : 1250000) / (innerWidth * innerHeight)),
@@ -332,7 +402,7 @@
   }
   onblur = release;
   onkeydown = (e) => {
-    if (dialog.open) return;
+    if (dialog.open || (e.target === rowList && e.code !== "Escape")) return;
     if (e.code === "Escape") {
       showMenu(false);
       cancel();
@@ -404,6 +474,10 @@
     if (object) {
       const { x, z } = object.point,
         r = hypot(x, z);
+      if (place === 1 && pos[1] > 62 && z > 62 && object.distance < 12) {
+        panel(1);
+        return;
+      }
       if (r > 28 && object.distance < 35) {
         go(wing(x, z));
         return;

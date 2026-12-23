@@ -36,3 +36,30 @@ assert(!walkable(...point(1, 6, 67)));
 assert.equal(level(...stop(6)), 16);
 assert.equal(level(...stop(2)), -10);
 console.log("90 station routes, floors and collisions passed");
+const terrace = point(1, 0, 200);
+for (const s of [-1, 1])
+  for (let n = 0; n < 35; n++) {
+    const d = n < 7 ? 67 + n * 3.1 : 90 + (n - 7) * 4;
+    assert(!walkable(...point(1, s * 6, d)));
+    const reading = point(1, s * 7, d + 1.5);
+    for (const [from, to] of [
+      [point(1, 0, d - 1.3), reading],
+      [reading, point(1, 0, d + 1.5)],
+    ]) {
+      const routePoints = route(from, to);
+      assert(routePoints.length > 1, "row " + (n + 1) + " side " + s);
+      const path = smoothRoute(routePoints);
+      for (let step = 0; step < path.length; step += 0.08)
+        assert(walkable(...path.at(step)));
+    }
+  }
+for (const [from, to, i] of [
+  [stop(0), terrace, 1],
+  [terrace, stop(0), 0],
+]) {
+  const path = smoothRoute(tour(route, from, i, to));
+  for (let d = 0; d < path.length; d += 0.1) assert(walkable(...path.at(d)));
+  assert.deepEqual(path.at(path.length), to);
+}
+assert(!walkable(...point(1, 0, 204)));
+console.log("Both sides of 35 rows and round trip to terrace passed");

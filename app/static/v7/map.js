@@ -39,6 +39,9 @@ const stop = (i) =>
         i === 8 ? -6 : 0,
         i === 9 ? 46.5 : i === 1 ? 64.5 : i === 8 ? 69 : 72,
       );
+function rowDepth(row) {
+  return row <= 7 ? 67 + (row - 1) * 3.1 : 90 + (row - 8) * 4;
+}
 const nearBlocks = [],
   farBlocks = Array.from({ length: 9 }, () => []);
 function obstacle(i, x, d, w, l) {
@@ -57,6 +60,7 @@ function walkable(x, z, pad = 0) {
   if (r < 7.4 + pad) return false;
   if (
     r > 25.1 - pad &&
+    !(i === 1 && abs(u) < 11.47 - pad && d > 82.45 + pad && d < 203.36 - pad) &&
     !(abs(u) < 3.55 - pad && d < 76) &&
     hypot(u, d - 76) > (i === 5 ? 10.7 : 13.3) - pad
   )
@@ -84,14 +88,15 @@ function clear(a, b, pad = 0) {
 // Cache navigation samples after all shelf and furniture footprints are registered.
 function navigatorGrid() {
   const size = 369,
-    count = size * size,
+    count = size * 595,
     nodes = [],
     valid = new Uint8Array(count);
   const index = ([x, z]) =>
     Math.round((x + 92) * 2) + size * Math.round((z + 92) * 2);
   for (let k = 0; k < count; k++) {
     const p = [(k % size) / 2 - 92, Math.floor(k / size) / 2 - 92];
-    nodes.push(p);
+    if (p[1] > 91 && abs(p[0]) > 12) continue;
+    nodes[k] = p;
     valid[k] = +walkable(...p, 0.09);
   }
   const edges = new Map();
@@ -190,10 +195,12 @@ for (let i = 1; i <= 8; i++)
   for (const s of [-1, 1]) obstacle(i, s * 5.45, 19.23, 0.88, 10.1);
 for (const s of [-1, 1]) {
   obstacle(1, s * 3.65, 39.4, 0.9, 21);
-  for (let n = 0; n < 7; n++) obstacle(1, s * 7.85, 67 + n * 3.1, 9.8, 0.8);
+  for (let n = 0; n < 7; n++) obstacle(1, s * 7.85, rowDepth(n + 1), 9.8, 0.8);
   for (const i of [2, 7]) obstacle(i, s * 6, 78, 0.88, 5);
 }
-obstacle(1, 0, 87, 3.4, 1.6);
+obstacle(1, -3, 55.9, 1.04, 7.4);
+for (const s of [-1, 1])
+  for (let n = 0; n < 28; n++) obstacle(1, s * 6.8, rowDepth(n + 8), 8.2, 0.9);
 obstacle(3, 0, 77, 4.4, 3.3);
 for (const i of [2, 7]) obstacle(i, 0, 77.6, 6.2, 4.9);
 for (const x of [-7, 0, 7]) obstacle(4, x, x ? 80 : 84, 0.6, 0.6);
@@ -206,7 +213,13 @@ obstacle(8, 0, 78, 36, 3.72);
 function tour(route, pos, i, target) {
   let raw = route(pos, target);
   // Give the last stretch of a flight its own composition, checking every chord.
-  if (i > 0 && i < 9 && dist(pos, target) > 24 && raw.length) {
+  if (
+    i > 0 &&
+    i < 9 &&
+    !(wing(...pos) === i && hypot(...pos) > 29) &&
+    dist(pos, target) > 24 &&
+    raw.length
+  ) {
     const arc = [];
     if (i === 5) {
       for (let j = 0; j <= 14; j++) {

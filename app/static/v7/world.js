@@ -51,7 +51,8 @@ async function world(T, files, renderer) {
     near: 0.1,
     far: 116,
   });
-  sun.shadow.mapSize.set(2048, 2048);
+  const shadowSize = matchMedia("(pointer:coarse)").matches ? 1024 : 2048;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.normalBias = 0.023;
   sun.shadow.bias = -0.00055;
   sun.shadow.autoUpdate = false;
@@ -257,7 +258,8 @@ async function world(T, files, renderer) {
   const silver = standard(0xcdebef, 0.16, 0.85),
     ink = standard(0x095a76),
     gold = standard(0xffcf78, 0.22, 0.64);
-  const sphere = new T.SphereGeometry(1, 32, 20),
+  const bead = new T.SphereGeometry(1, 8, 6),
+    sphere = new T.SphereGeometry(1, 32, 20),
     cube = new T.BoxGeometry(),
     disc = new T.CylinderGeometry(1, 1, 1, 96);
   const groups = [scene];
@@ -280,7 +282,8 @@ async function world(T, files, renderer) {
     batches.get(key).list.push(mat);
   }
   const box = (i, m, ...args) => piece(i, cube, m, ...args),
-    ball = (i, m, ...args) => piece(i, sphere, m, ...args);
+    ball = (i, m, ...args) =>
+      piece(i, args[3] < 0.12 ? bead : sphere, m, ...args);
   const cyl = (i, m, x, y, z, r, h) => piece(i, disc, m, x, y, z, r, h, r);
   function ring(i, m, x, y, z, r, w) {
     const o = loop(m, x, y, z, r, w);
@@ -330,7 +333,7 @@ async function world(T, files, renderer) {
           Math.floor(rand() * 10)
         ];
         const grad = c.createLinearGradient(x, 0, x + w, 0);
-        const l = 28 + rand() * 54;
+        const l = 22 + rand() * 49;
         for (const [at, diff] of [
           [0, -23],
           [0.16, 7],
@@ -478,8 +481,22 @@ async function world(T, files, renderer) {
   cyl(0, lawn, 0, 0.18, 0, 3.2, 0.56);
   ring(0, pearl, 0, 0.21, 0, 7, 0.245);
   ring(0, lit, 0, 0.34, 0, 6.8, 0.044);
-  for (let n = 0; n < 9; n++)
-    ring(0, n % 3 ? teal : lit, 0, 0.237, 0, 3.3 + n * 0.37, 0.012);
+
+  water.onBeforeCompile = (s) => {
+    s.uniforms.uTime = seconds;
+    s.fragmentShader =
+      "uniform float uTime;\n" +
+      s.fragmentShader.replace(
+        "#include <normal_fragment_maps>",
+        `
+      #include <normal_fragment_maps>
+      vec2 p=(vec4(-vViewPosition,1.)*viewMatrix).xz;
+      float t=uTime*.95;
+      vec2 ripple=sin(p*8.+t+sin(p.yx*3.-t))+.4*cos(p.yx*16.+2.*t);
+      normal=normalize(normal+mat3(viewMatrix)*vec3(ripple.x,0.,ripple.y)*.099);
+    `,
+      );
+  };
   const barkTex = canvas(128, 512);
   barkTex.fillStyle = "#685447";
   barkTex.fillRect(0, 0, 128, 512);
@@ -488,7 +505,21 @@ async function world(T, files, renderer) {
     barkTex.fillRect(rand() * 128, rand() * 512, rand() * 2, rand() * 96);
   }
   const bark = standard(0xffffff, 0.88, 0.01, { map: tex(barkTex) });
-  const twig = new T.CylinderGeometry(0.63, 1, 1, 10);
+  const twig = new T.CylinderGeometry(0.59, 1, 1, 12, 9);
+  const wood = twig.attributes.position;
+  for (let n = 0; n < wood.count; n++) {
+    const y = wood.getY(n) + 0.5,
+      x = wood.getX(n),
+      z = wood.getZ(n);
+    const factor = 1 + 0.09 * sin(atan2(x, z) * 5 + 2 * y);
+    wood.setXYZ(
+      n,
+      x * factor + 0.28 * sin(pi * y),
+      y - 0.5,
+      z * factor + 0.24 * sin(tau * y),
+    );
+  }
+  twig.computeVertexNormals();
   function limb(a, b, r) {
     const d = b.clone().sub(a),
       p = a.clone().lerp(b, 0.5);
@@ -578,6 +609,23 @@ async function world(T, files, renderer) {
     limb(V(0.51 * sin(a), 0.12, 0.51 * cos(a)), p, 0.54);
     branch(p, a, 2.05 + rand() * 1.35, 0.46, 3);
   }
+  for (let j = 0; j < 95; j++) {
+    const a = j * 2.4,
+      r = 2.38 + 0.67 * sin(j * 7);
+    piece(
+      0,
+      spray,
+      foliage,
+      r * sin(a),
+      0.66,
+      r * cos(a),
+      1.36,
+      1.1 + 0.39 * cos(a * 7),
+      1,
+      a,
+      0.18,
+    );
+  }
   const bubble = standard(0xa0ecff, 0.055, 0.63, {
     transparent: true,
     opacity: 0.33,
@@ -590,16 +638,116 @@ async function world(T, files, renderer) {
       t = 0.05 + rand() ** 4 * 1.1;
     ball(0, bubble, r * sin(a), 1.1 + rand() * 14, r * cos(a), t, t, t);
   }
+  // A single clock drives the local motions. Nothing here advances navigation.
+  const seconds = { value: 0 };
+  function moving(material, body) {
+    material.onBeforeCompile = (s) => {
+      s.uniforms.uTime = seconds;
+      s.vertexShader =
+        "uniform float uTime;\n" +
+        s.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\n" + body,
+        );
+    };
+    material.customProgramCacheKey = () => body;
+    return material;
+  }
+  moving(
+    foliage,
+    `
+    vec3 origin = instanceMatrix[3].xyz;
+    transformed.x += .016 * sin(origin.x*.93+origin.y+uTime*.88)*uv.y;
+    transformed.z += .024 * sin(origin.z+uTime*.61)*uv.y;
+  `,
+  );
+  const drift = moving(
+    bubble,
+    `
+    vec3 base = instanceMatrix[3].xyz;
+    transformed.y += .36*sin(uTime*.55+base.z);
+    transformed.x += .24*sin(uTime*.42+base.x);
+  `,
+  );
+  // Transparent, backlit surfaces show an iridescent rim at grazing angles.
+  const bubbleVertex = drift.onBeforeCompile;
+  drift.onBeforeCompile = (s) => {
+    bubbleVertex(s);
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `
+      float rim=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),2.8);
+      float glint=smoothstep(.88,.99,dot(normal,normalize(vec3(-.42,.54,.71))));
+      outgoingLight += vec3(.28,.72,.95)*rim+vec3(1.7)*glint;
+      diffuseColor.a=.08+rim*.79+.48*glint;
+      #include <opaque_fragment>`,
+    );
+  };
+  const blades = moving(
+    pearl.clone(),
+    `
+    vec2 hub=vec2(7.*floor(instanceMatrix[3].x/7.+.5),17.);
+    vec2 v=instanceMatrix[3].xy-hub;
+    float a=uTime*(.32+hub.x*.006);
+    mat2 spin=mat2(cos(a),sin(a),-sin(a),cos(a));
+    vec2 local=transformed.xy*vec2(.27,4.);
+    vec2 adjust=spin*v-v;
+    mat2 basis=mat2(normalize(instanceMatrix[0].xy),normalize(instanceMatrix[1].xy));
+    transformed.xy=(spin*local+adjust*basis)/vec2(.27,4.);
+  `,
+  );
+  const fishMotion = `
+    vec3 center=instanceMatrix[3].xyz;
+    float heading=atan(center.x,center.z+76.)+uTime*.082;
+    vec3 p=mat3(instanceMatrix)*transformed;
+    float tail=sin(uTime*4.4+center.y+4.*p.x)*.06;
+    vec3 offset=vec3((9.+p.z+tail)*sin(heading)+p.x*cos(heading),
+        .22*sin(center.y+uTime*.72)+p.y,
+        (9.+p.z+tail)*cos(heading)-p.x*sin(heading));
+    transformed=inverse(mat3(instanceMatrix))*(offset-vec3(center.x,0.,center.z+76.));
+  `;
+  const shoal = [
+    moving(gold.clone(), fishMotion),
+    moving(teal.clone(), fishMotion),
+  ];
+  // Light on the bed of the lagoon and the pool is a blend of two travelling interference fields.
+  const waterLight = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    uniforms: { uTime: seconds },
+    vertexShader: `varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec2 p;uniform float uTime;
+      void main(){
+        vec2 q=p*39.;float t=uTime*.55;
+        q+=sin(q.yx*.72+t)+.6*cos(q*1.4-t);
+        float a=sin(q.x*1.6+t)+cos(q.y*1.8-t)+.62*sin(dot(q,vec2(1.3,.8))-t);
+        float beam=pow(max(0.,1.-abs(a)*.86),5.);
+        float edge=1.-smoothstep(.38,.5,length(p-.5));
+        gl_FragColor=vec4(.48,.95,1.,(.018+.39*beam)*edge);
+      }`,
+  });
   // Open-air galleries on rising causeways.
   const dark = standard(0x092f58, 0.25, 0.32),
     track = standard(0x1386ac, 0.25, 0.45);
   const domeGeo = new T.SphereGeometry(1, 48, 24, 0, tau, 0, pi / 2);
-  const ocean = new T.MeshBasicMaterial({
-    color: 0x008eb2,
+  const ocean = new T.ShaderMaterial({
     side: T.DoubleSide,
     transparent: true,
-    opacity: 0.49,
     depthWrite: false,
+    uniforms: { uTime: seconds },
+    vertexShader: `varying vec3 n;void main(){n=position;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec3 n;uniform float uTime;
+    void main(){
+      float h=clamp(n.y,0.,1.);
+      vec2 st=n.xz*6./(.5+h);
+      float time=uTime*.44;
+      float beam=sin(st.x*2.+sin(3.*st.y+time)+time)*cos(st.y*1.4+sin(time+.8*st.x));
+      vec3 col=mix(vec3(.004,.16,.31),vec3(.008,.73,.8),sqrt(h));
+      col+=vec3(.39,.61,.7)*(smoothstep(.46,.98,beam)*.5+.44)*h;
+      gl_FragColor=vec4(col,.945);
+      #include <colorspace_fragment>
+    }`,
   });
   const arch = new T.TorusGeometry(1, 0.021, 7, 48, pi);
   for (let i = 1; i <= 8; i++) {
@@ -671,7 +819,21 @@ async function world(T, files, renderer) {
           box(i, lit, s * 3.95, y + 2.36, z, 0.035, 4.8, 0.065);
         }
     }
-    cyl(i, i === 6 ? dark : i === 4 ? lawn : pearl, 0, h - 0.46, -76, 14, 0.9);
+    cyl(
+      i,
+      i === 6
+        ? dark
+        : i === 4
+          ? lawn
+          : i === 1
+            ? standard(0x91b9c9, 0.36, 0.13)
+            : pearl,
+      0,
+      h - 0.46,
+      -76,
+      14,
+      0.9,
+    );
     ring(i, teal, 0, h - 0.4, -76, 14, 0.19);
     ring(i, lit, 0, h - 0.18, -76, 13.98, 0.06);
     ring(i, silver, 0, h + 0.012, -76, 11, 0.066);
@@ -694,7 +856,7 @@ async function world(T, files, renderer) {
             1,
             s * (5.4 + k * 4.9),
             j * 3.64,
-            -(67 + n * 3.1),
+            -rowDepth(n + 1),
             4.89,
             0,
             true,
@@ -702,29 +864,24 @@ async function world(T, files, renderer) {
     }
     for (let n = 0; n < 28; n++)
       for (let j = 0; j < 3; j++)
-        shelf(1, s * 6.8, j * 3.64, -90 - n * 4, 8, 0);
+        shelf(1, s * 6.8, j * 3.64, -rowDepth(n + 8), 8, 0);
   }
+  const flightBooks = [];
   for (let n = 0; n < 24; n++) {
-    const a = rand() * tau;
-    box(
-      1,
-      bindings[n % 5],
-      sin(a) * 2,
+    const angle = rand() * tau;
+    flightBooks.push([
+      sin(angle) * 2,
       3 + rand() * 5,
       -67 - rand() * 17,
-      0.33,
-      0.44,
-      0.11,
-      a,
-      a * 0.39,
-    );
+      angle,
+    ]);
   }
   function furnishing(i, name, x, y, z) {
     const f = furniture[name].clone();
     f.position.set(x, y, z);
     groups[i].add(f);
   }
-  furnishing(1, "Search", 5.9, 0, -82);
+  furnishing(1, "Search", 2.95, 0, -49);
 
   furnishing(3, "Notes", -3.87, 14, -69.3);
 
@@ -736,6 +893,10 @@ async function world(T, files, renderer) {
       shelf(i, s * 6, h, -78, 5, pi / 2, true);
     }
   }
+  const fin = new T.ConeGeometry(0.22, 0.39, 4)
+    .scale(1, 1, 0.22)
+    .rotateZ(-pi / 2)
+    .translate(-0.49, 0, 0);
   for (let n = 0; n < 24; n++) {
     const t = rand(),
       a = rand() * tau;
@@ -752,8 +913,8 @@ async function world(T, files, renderer) {
     const x = sin(a) * 9,
       y = -7 + t * 5,
       z = -76 + cos(a) * 9;
-    ball(2, n % 2 ? gold : teal, x, y, z, 0.48, 0.2, 0.11);
-    ball(2, gold, x - 0.49, y, z, 0.14, 0.21, 0.036, 0, 0, 0.8);
+    ball(2, shoal[n % 2], x, y, z, 0.48, 0.2, 0.11);
+    piece(2, fin, shoal[n % 2], x, y, z, 1, 1, 1);
   }
   for (let n = 0; n < 36; n++) {
     const a = n * 2.4;
@@ -778,7 +939,7 @@ async function world(T, files, renderer) {
       const a = (n * tau) / 3 + 0.28;
       box(
         4,
-        pearl,
+        blades,
         x - 2 * sin(a),
         17 + 2 * cos(a),
         z + 0.23,
@@ -849,6 +1010,7 @@ async function world(T, files, renderer) {
       h = -14 + rand() * 40,
       x = r * sin(a),
       z = r * cos(a);
+    if (z > 80 && abs(x) < 31) continue;
     ball(0, pearl, x, h, z, 14, 2.5, 14);
     ball(0, lawn, x, h + 0.78, z, 13, 2, 13);
     piece(0, domeGeo, crystal, x, h + 1.8, z, 9, 9, 9);
@@ -875,7 +1037,7 @@ async function world(T, files, renderer) {
   });
   for (let n = 0; n < 56; n++) {
     const a = n * 2.4,
-      r = 128 + rand() * 18;
+      r = (cos(a) > 0.9 ? 234 : 128) + rand() * 18;
     piece(
       0,
       spray,
@@ -890,17 +1052,56 @@ async function world(T, files, renderer) {
     );
   }
   const mist = place(
-    new T.CylinderGeometry(155, 155, 54, 90, 1, true),
+    new T.CylinderGeometry(267, 267, 54, 90, 1, true),
     new T.MeshBasicMaterial({ color: 0xb6edff, side: T.BackSide }),
     0,
     -22,
     0,
   );
   // Recessed individual volumes break up the flush bindings at eye level.
+  function spine(color, index) {
+    const cover = canvas(96, 384);
+    cover.fillStyle = "#" + color.toString(16).padStart(6, "0");
+    cover.fillRect(0, 0, 96, 384);
+    const g = cover.createLinearGradient(0, 0, 96, 0);
+    for (const [p, c] of [
+      [0, "#03112bac"],
+      [0.18, "#ffffff22"],
+      [0.52, "#ffffff00"],
+      [0.93, "#04092538"],
+      [1, "#000000ab"],
+    ])
+      g.addColorStop(p, c);
+    cover.fillStyle = g;
+    cover.fillRect(0, 0, 96, 384);
+    cover.fillStyle = index === 7 ? "#294460" : "#ffeac0";
+    for (const y of [19, 25, 345, 352]) cover.fillRect(6, y, 84, 2);
+    cover.textAlign = "center";
+    cover.font = "bold 18px serif";
+    cover.fillText("0" + (index + 1), 48, 328);
+    cover.translate(42, 173);
+    cover.rotate(-pi / 2);
+    cover.font = "20px serif";
+    cover.fillText(
+      [
+        "COSMOS",
+        "BOTANICA",
+        "ECOLOGY",
+        "ARCHIVES",
+        "GEOMETRY",
+        "OPTICS",
+        "OCEAN",
+        "ATLAS",
+      ][index],
+      0,
+      0,
+    );
+    return standard(0xffffff, 0.53, 0.045, { map: tex(cover) });
+  }
   const covers = [
     0x145986, 0x147b80, 0x8ba645, 0x984921, 0xd9bd79, 0x153667, 0x428da8,
     0xdfe4cf,
-  ].map((c) => standard(c, 0.52, 0.04));
+  ].map(spine);
   for (const i of [0, 1]) {
     for (const s of [-1, 1])
       for (let k = 0; k < 2; k++)
@@ -932,7 +1133,7 @@ async function world(T, files, renderer) {
               0,
             );
             volume(gold, 0.046, 0.009, w * 0.91, 0.004);
-            if (rand() < 0.6) volume(pearl, h * 0.71, 0.029, w * 0.68, 0.005);
+            if (rand() < 0.6) volume(gold, h * 0.9, 0.004, w * 0.91, 0.005);
             along += w;
           }
         }
@@ -954,32 +1155,8 @@ async function world(T, files, renderer) {
   for (const s of [-1, 1])
     piece(0, spray, shadow, s * 5.45, 0.014, 19, 4, 15, 1, 0, -pi / 2);
   piece(0, spray, shadow, 0, 0.018, 0, 20, 20, 1, 0, -pi / 2);
-  const waves = canvas(512, 512);
-  for (let n = 0; n < 440; n++) {
-    const x = rand() * 512,
-      y = rand() * 512;
-    waves.strokeStyle = "rgba(200,255,255," + rand() * 0.5 + ")";
-    waves.lineWidth = rand() * 3;
-    waves.beginPath();
-    waves.ellipse(
-      x,
-      y,
-      rand() * 24 + 8,
-      rand() * 18 + 4,
-      rand() * pi,
-      rand() * pi,
-      pi + rand() * pi,
-    );
-    waves.stroke();
-  }
-  const ripples = new T.MeshBasicMaterial({
-    map: tex(waves),
-    transparent: true,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-  });
-  piece(2, spray, ripples, 0, -9.997, -76, 19, 19, 1, 0, -pi / 2);
-  piece(0, spray, ripples, 0, 0.242, 0, 10, 10, 1, 0, -pi / 2);
+  piece(2, spray, waterLight, 0, -9.997, -76, 21, 21, 1, 0, -pi / 2);
+  piece(0, spray, waterLight, 0, 0.245, 0, 13.8, 13.8, 1, 0, -pi / 2);
   for (const s of [-1, 1]) {
     for (let n = 0; n < 6; n++) {
       const z = -30 - 6 * n;
@@ -987,7 +1164,7 @@ async function world(T, files, renderer) {
       box(1, lit, s * 3.47, 5.45, z, 0.07, 11, 0.11);
     }
     for (let n = 0; n < 7; n++) {
-      const z = -67 - 3.1 * n;
+      const z = -rowDepth(n + 1);
       box(1, teal, s * 2.93, 5.4, z, 0.08, 10.85, 0.82);
       box(1, lit, s * 2.874, 5.4, z, 0.045, 10.85, 0.085);
     }
@@ -1073,6 +1250,238 @@ async function world(T, files, renderer) {
       ring(i, lit, x, 2, -115, 12, 0.14);
     }
   }
+  // Continue the two-sided stacks to a viewing terrace, retaining a clear centre aisle.
+  const aisle = standard(0xa5cdd7, 0.28, 0.27);
+  const inlay = standard(0x3f97aa, 0.19, 0.46);
+  box(1, aisle, 0, -0.19, -143, 24, 0.36, 122);
+  box(1, aisle, 0, -0.065, -134, 5.2, 0.135, 140);
+  for (const s of [-1, 1]) {
+    box(1, inlay, s * 2.45, 0.008, -134, 0.22, 0.015, 140);
+    box(1, lit, s * 2.45, 0.019, -134, 0.038, 0.008, 140);
+    box(1, crystal, s * 11.86, 0.59, -143, 0.08, 1.2, 122);
+    box(1, silver, s * 11.86, 1.2, -143, 0.09, 0.08, 122);
+    for (let j = 0; j < 35; j++) {
+      const d = rowDepth(j + 1);
+      piece(1, spray, shadow, s * 6.5, 0.023, -d, 12, 3.2, 1, 0, -pi / 2);
+      if (j >= 7) {
+        box(1, teal, s * 2.78, 5.4, -d, 0.09, 10.86, 0.81);
+        box(1, lit, s * 2.72, 5.4, -d, 0.04, 10.86, 0.08);
+      }
+    }
+  }
+  // The numbers share a single texture and one instanced draw call.
+  const codes = canvas(1024, 1280);
+  codes.textAlign = "center";
+  for (let j = 0; j < 35; j++) {
+    const x = (j % 8) * 128,
+      y = Math.floor(j / 8) * 256;
+    codes.fillStyle = "#064a66";
+    codes.fillRect(x, y, 128, 256);
+    codes.fillStyle = "#f4fcff";
+    codes.font = "500 76px Georgia";
+    codes.fillText(String(j + 1).padStart(2, "0"), x + 64, y + 146);
+    codes.font = "16px sans-serif";
+    codes.fillText("P A P E R", x + 64, y + 62);
+    codes.fillStyle = "#ffe4a4";
+    codes.fillRect(x + 30, y + 174, 68, 3);
+    codes.beginPath();
+    codes.arc(x + 64, y + 203, 5, 0, tau);
+    codes.fill();
+  }
+  const plateGeo = new T.PlaneGeometry(0.74, 1.48);
+  const plateMat = new T.MeshBasicMaterial({ map: tex(codes) });
+  plateMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "attribute vec2 atlasTile;\n" +
+      shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        "#include <uv_vertex>\n vMapUv=(atlasTile+uv*.97+.015)/vec2(8.,5.);",
+      );
+  };
+  const tiles = [];
+  for (let j = 0; j < 35; j++) {
+    const d = rowDepth(j + 1);
+    for (const s of [-1, 1]) {
+      const x = s * (j < 7 ? 2.82 : 2.67);
+      piece(1, plateGeo, plateMat, x, 2.48, -d, 1, 1, 1, (-s * pi) / 2);
+      tiles.push(j % 8, 4 - Math.floor(j / 8));
+    }
+    if (j % 2 === 0) {
+      piece(1, arch, pearl, 0, 5.45, -d, 3.22, 3.9, 6);
+      piece(1, arch, lit, 0, 5.45, -d + 0.04, 3.11, 3.79, 3);
+    }
+  }
+  plateGeo.setAttribute(
+    "atlasTile",
+    new T.InstancedBufferAttribute(new Float32Array(tiles), 2),
+  );
+  const vault = new T.CylinderGeometry(
+    3.25,
+    3.25,
+    132,
+    40,
+    1,
+    true,
+    pi * 1.5,
+    pi,
+  );
+  piece(1, vault, crystal, 0, 5.5, -133, 1, 1, 1, 0, -pi / 2);
+  for (const x of [-2, 0, 2])
+    box(
+      1,
+      silver,
+      x,
+      5.5 + Math.sqrt(3.25 ** 2 - x * x),
+      -133,
+      0.062,
+      0.062,
+      132,
+    );
+  for (let n = 0; n < 35; n++)
+    box(1, silver, 0, 0.014, -66 - n * 4, 4.6, 0.012, 0.025);
+  box(1, crystal, 0, 0.58, -203.75, 23.8, 1.2, 0.11);
+  box(1, silver, 0, 1.18, -203.75, 23.8, 0.1, 0.11);
+  const orb = standard(0x69dffc, 0.13, 0.39, {
+    transparent: true,
+    opacity: 0.68,
+    envMapIntensity: 1.8,
+  });
+  ball(1, orb, 0, 5, -209, 3.2, 3.2, 3.2);
+  for (let n = 0; n < 3; n++) {
+    const o = ring(1, n === 1 ? gold : lit, 0, 5, -209, 4 + n * 0.66, 0.049);
+    o.rotation.x = n * 0.73 + 0.31;
+    o.rotation.y = n * 0.63;
+  }
+  // The lanterns and the pale, curved pages descend around the tree in a loose spiral.
+  const pageGeo = new T.PlaneGeometry(1, 1, 12, 4);
+  const pagePos = pageGeo.attributes.position;
+  for (let n = 0; n < pagePos.count; n++) {
+    const x = pagePos.getX(n);
+    pagePos.setZ(n, 0.16 * sin(abs(x) * 5) + 0.075 * abs(x));
+  }
+  pageGeo.computeVertexNormals();
+  const paper = standard(0xfff6dc, 0.61, 0.02, {
+    side: T.DoubleSide,
+    emissive: 0x665330,
+  });
+  moving(
+    paper,
+    `
+    float phase=instanceMatrix[3].y*2.4+uTime*.72;
+    transformed.y+=.44*sin(phase);
+    transformed.z+=.12*abs(position.x)*sin(phase*1.8);
+  `,
+  );
+  for (let j = 0; j < 48; j++) {
+    const a = j * 0.2 + 0.11 * rand(),
+      r = 8.8 + rand() * 1.8,
+      y = 3.5 + j * 0.28;
+    piece(
+      0,
+      pageGeo,
+      paper,
+      r * sin(a),
+      y,
+      r * cos(a),
+      0.43 + rand() * 0.34,
+      0.42,
+      1,
+      a,
+      0.82 + rand() * 0.53,
+      rand() - 0.5,
+    );
+  }
+  // Narrow sun streaks with feathered edges. Keep them out of the picking pass.
+  const streak = canvas(256, 512);
+  for (let j = 0; j < 120; j++) {
+    const u = rand() * 256,
+      w = 3 + rand() * 60;
+    const g = streak.createLinearGradient(u - w, 0, u + w, 0);
+    g.addColorStop(0, "#fffce000");
+    g.addColorStop(0.5, "#fffce021");
+    g.addColorStop(1, "#fffce000");
+    streak.fillStyle = g;
+    streak.fillRect(u - w, 0, 2 * w, 512);
+  }
+  for (const vertical of [false, true]) {
+    streak.globalCompositeOperation = "destination-in";
+    const g = streak.createLinearGradient(
+      0,
+      0,
+      vertical ? 0 : 256,
+      vertical ? 512 : 0,
+    );
+    g.addColorStop(0, "#ffffff00");
+    g.addColorStop(0.31, "white");
+    g.addColorStop(0.65, "white");
+    g.addColorStop(1, "#ffffff00");
+    streak.fillStyle = g;
+    streak.fillRect(0, 0, 256, 512);
+  }
+  const sunveil = new T.MeshBasicMaterial({
+    map: tex(streak),
+    transparent: true,
+    opacity: 0.13,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  for (const [x, y, z, w] of [
+    [-5, 12, 6, 5.2],
+    [2, 12, 9, 2.8],
+    [-11, 11, -6, 6.6],
+    [8, 13, -4, 3.7],
+  ])
+    piece(0, spray, sunveil, x, y, z, w, 33, 1, 0, 0, -0.48);
+  for (let j = 0; j < 6; j++)
+    piece(1, spray, sunveil, 0, 5, -66 - j * 7, 3.7, 16, 1, 0, 0, -0.45);
+  const bookDrift = `
+    vec3 ctr=instanceMatrix[3].xyz;
+    transformed.y+=.54*sin(uTime*.68+ctr.z);
+    transformed.z+=.22*abs(position.x)*sin(ctr.z+uTime*1.5);
+  `;
+  const folio = moving(paper.clone(), bookDrift);
+  const jacket = moving(
+    standard(0x096993, 0.32, 0.38, { side: T.DoubleSide }),
+    bookDrift,
+  );
+  for (const [x, y, z, a] of flightBooks) {
+    piece(1, pageGeo, folio, x, y, z, 0.64, 0.43, 1, a, a * 0.39);
+    piece(
+      1,
+      pageGeo,
+      jacket,
+      x,
+      y - 0.016,
+      z - 0.019,
+      0.68,
+      0.46,
+      1,
+      a,
+      a * 0.39,
+    );
+  }
+  // Cascading strips of greenery under the upper galleries.
+  for (let j = 0; j < 110; j++) {
+    const a = j * 2.4,
+      r = 21.81,
+      y = 8.96 + (j % 4) * 4.6;
+    for (let k = 0; k < 4; k++)
+      piece(
+        0,
+        spray,
+        foliage,
+        r * sin(a + k * 0.027),
+        y - 0.28 * k,
+        r * cos(a + k * 0.027),
+        1.25 - k * 0.19,
+        1.3 + rand() * 0.6,
+        1,
+        a,
+        0,
+        0.2,
+      );
+  }
   for (const { i, g, m, list } of batches.values()) {
     const o = new T.InstancedMesh(g, m, list.length);
     list.forEach((v, n) => o.setMatrixAt(n, v));
@@ -1082,7 +1491,8 @@ async function world(T, files, renderer) {
   }
   // Project a low-resolution reflection from a camera below the glossy floor.
   const mirror = new T.PerspectiveCamera();
-  const target = new T.WebGLRenderTarget(640, 360, {
+  const small = matchMedia("(pointer:coarse)").matches;
+  const target = new T.WebGLRenderTarget(small ? 384 : 640, small ? 216 : 360, {
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
   });
@@ -1111,8 +1521,8 @@ async function world(T, files, renderer) {
   const direction = new T.Vector3();
   const camera = new T.PerspectiveCamera(66, 1, 0.08, 360);
   camera.rotation.order = "YXZ";
-  function draw(refresh, active = camera) {
-    const camera = active;
+  function draw(refresh, time) {
+    seconds.value = time;
     if (refresh) {
       camera.getWorldDirection(direction);
       direction.y *= -1;
