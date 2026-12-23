@@ -28,7 +28,7 @@
     project = new T.Vector3(),
     ray = new T.Raycaster();
   let pos = stop(0),
-    yaw = 0,
+    yaw = 0.22,
     pitch = 0.235,
     lift = 0,
     trip = null,
@@ -49,6 +49,11 @@
     menu.setAttribute("aria-expanded", String(state));
     pins.hidden = state || !!trip;
   }
+  $("#signs").onchange = (e) => {
+    pins.classList.toggle("quiet", !e.target.checked);
+    showMenu(false);
+    animate();
+  };
   function panel(i) {
     $("h2").textContent = wings[i][0];
     $("dialog p").textContent =
@@ -111,7 +116,10 @@
     }
     if (label.textContent !== name) label.textContent = name;
     scene.fog.color.set(0xd6f5ff);
-    scene.fog.density = 0.01;
+    scene.fog.density =
+      0.01 +
+      0.0065 * (1 - clamp((radius - 22) / 30, 0, 1)) +
+      (section === 1 ? 0.009 * clamp((radius - 54) / 10, 0, 1) : 0);
     scene.backgroundIntensity = 1.37;
     const strength = clamp((radius - 48) / 24, 0, 1);
     if (section === 2 || section === 6) {
@@ -129,7 +137,7 @@
     const used = [];
     for (const [i, b] of buttons.entries()) {
       b.hidden = true;
-      if (trip || !nav.hidden) continue;
+      if (trip || !nav.hidden || pins.classList.contains("quiet")) continue;
       let target = stop(i);
       if (i === 0 && radius < 30) continue;
       if (i === 9 && (section !== 3 || radius < 28)) continue;
@@ -191,7 +199,7 @@
     if (
       i === 0 &&
       dist(pos, target) < 0.05 &&
-      abs(delta(yaw)) < 0.01 &&
+      abs(delta(yaw - 0.22)) < 0.01 &&
       abs(pitch - 0.235) < 0.01
     ) {
       cancel();
@@ -208,11 +216,18 @@
       return;
     }
     const path = smoothRoute(raw);
-    const endYaw = i === 0 ? 0 : i < 0 ? yaw : -angle(i) - (i === 8 ? 0.91 : 0);
+    const endYaw =
+      i === 1
+        ? -pi - Math.atan((bend(target[1] + 5) - bend(target[1])) / 5)
+        : i === 0
+          ? 0.22
+          : i < 0
+            ? yaw
+            : -angle(i) - (i === 8 ? 0.91 : 0);
     const endPitch =
       i < 0
         ? pitch
-        : [0.235, 0.2, 0.05, -0.07, 0.18, 0.71, 0.48, -0.1, 0.02, 0.33][i];
+        : [0.235, 0.275, 0.05, -0.07, 0.18, 0.71, 0.48, -0.1, 0.02, 0.33][i];
     trip = {
       i,
       path,

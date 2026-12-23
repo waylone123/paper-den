@@ -15,13 +15,24 @@ const wings = [
   ["镜面长廊", 7, "Mirrors"],
 ];
 const angle = (i) => pi + (((i === 9 ? 3 : i) - 1) * pi) / 4;
+// A shared centreline keeps labels, collision samples and flights on the same winding path.
+function bend(d) {
+  if (d < 64 || d >= 199) return 0;
+  const t = d - 64;
+  return (
+    5.8 * sin(t * 0.091) * Math.min(1, t / 13, (135 - t) / 16) +
+    1.35 * sin(t * 0.205) * Math.min(1, t / 21, (135 - t) / 19)
+  );
+}
 function point(i, x, d) {
+  if (i === 1) x += bend(d);
   const a = angle(i);
   return [x * cos(a) + d * sin(a), x * sin(a) - d * cos(a)];
 }
 function local(i, x, z) {
   const a = angle(i);
-  return [x * cos(a) + z * sin(a), x * sin(a) - z * cos(a)];
+  const d = x * sin(a) - z * cos(a);
+  return [x * cos(a) + z * sin(a) - (i === 1 ? bend(d) : 0), d];
 }
 const clamp = (x, l, h) => Math.max(l, Math.min(h, x));
 function wing(x, z) {
@@ -33,7 +44,7 @@ function level(x, z) {
 }
 const stop = (i) =>
   i === 0
-    ? [0, 22.2]
+    ? [-2.9, 19.4]
     : point(
         i,
         i === 8 ? -6 : 0,
@@ -68,7 +79,9 @@ function walkable(x, z, pad = 0) {
   for (const b of r < 29 ? nearBlocks : farBlocks[i]) {
     if (b.i !== i && r >= 29) continue;
     const [a, c] = b.i === i ? [u, d] : local(b.i, x, z);
-    if (abs(a - b.x) < b.w + pad && abs(c - b.d) < b.l + pad) return false;
+    if (abs(c - b.d) >= b.l + pad) continue;
+    const across = i === 1 && b.d >= 64 ? -x - bend(b.d) : a;
+    if (abs(across - b.x) < b.w + pad) return false;
   }
   return true;
 }
@@ -95,7 +108,7 @@ function navigatorGrid() {
     Math.round((x + 92) * 2) + size * Math.round((z + 92) * 2);
   for (let k = 0; k < count; k++) {
     const p = [(k % size) / 2 - 92, Math.floor(k / size) / 2 - 92];
-    if (p[1] > 91 && abs(p[0]) > 12) continue;
+    if (p[1] > 91 && abs(p[0]) > 20) continue;
     nodes[k] = p;
     valid[k] = +walkable(...p, 0.09);
   }
@@ -192,7 +205,9 @@ function smoothRoute(path) {
 }
 // Ground footprints for the shelves, table, seating, mill towers, stairs and train.
 for (let i = 1; i <= 8; i++)
-  for (const s of [-1, 1]) obstacle(i, s * 5.45, 19.23, 0.88, 10.1);
+  for (const s of [-1, 1])
+    if (!((i === 1 && s === 1) || (i === 2 && s === -1)))
+      obstacle(i, s * 5.45, 19.23, 0.88, 10.1);
 for (const s of [-1, 1]) {
   obstacle(1, s * 3.65, 39.4, 0.9, 21);
   for (let n = 0; n < 7; n++) obstacle(1, s * 7.85, rowDepth(n + 1), 9.8, 0.8);
@@ -211,6 +226,32 @@ for (let n = 0; n < 14; n++) {
 obstacle(8, 0, 78, 36, 3.72);
 
 function tour(route, pos, i, target) {
+  // Follow the inside of the winding gallery rather than cutting across its bends.
+  const inStacks = (p) => wing(...p) === 1 && p[1] > 64;
+  if (i >= 0 && (inStacks(pos) || inStacks(target))) {
+    const forward = inStacks(target);
+    const start = forward ? pos : target,
+      finish = forward ? target : pos;
+    const from = inStacks(start) ? start[1] : 64;
+    const mid = point(1, 0, from);
+    const entry = !forward
+      ? tour(route, mid, i, start).reverse()
+      : inStacks(start)
+        ? route(start, mid)
+        : tour(route, start, 1, mid);
+    const exit = route(point(1, 0, finish[1]), finish);
+    if (!entry.length || !exit.length) return [];
+    const count = Math.ceil(abs(finish[1] - from) / 2);
+    const chain = entry.slice();
+    for (let k = 1; k <= count; k++)
+      chain.push(point(1, 0, from + ((finish[1] - from) * k) / count));
+    chain.push(...exit);
+    const path = chain.filter(
+      (p, k) => k === 0 || dist(p, chain[k - 1]) > 0.0001,
+    );
+    if (path.length === 1) path.push(finish);
+    return forward ? path : path.reverse();
+  }
   let raw = route(pos, target);
   // Give the last stretch of a flight its own composition, checking every chord.
   if (

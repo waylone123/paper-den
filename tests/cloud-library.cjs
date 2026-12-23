@@ -63,3 +63,17 @@ for (const [from, to, i] of [
 }
 assert(!walkable(...point(1, 0, 204)));
 console.log("Both sides of 35 rows and round trip to terrace passed");
+// The camera must be able to reach each numbered row directly along the new bends.
+for (let n = 0; n < 35; n++) {
+  const d = (n < 7 ? 67 + n * 3.1 : 90 + (n - 7) * 4) - 2.8;
+  const destination = point(1, 0, d);
+  const trip = smoothRoute(tour(route, stop(1), 1, destination));
+  assert(walkable(...destination));
+  assert(distFromEnd(trip, destination) < 0.001);
+  for (let s = 0; s < trip.length; s += 0.14) assert(walkable(...trip.at(s)));
+}
+function distFromEnd(trip, p) {
+  const end = trip.at(trip.length);
+  return Math.hypot(p[0] - end[0], p[1] - end[1]);
+}
+console.log("All 35 winding aisle destinations passed");

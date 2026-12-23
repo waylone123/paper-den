@@ -214,9 +214,9 @@ async function world(T, files, renderer) {
       #include <colorspace_fragment>
     }`,
     }),
-    55,
-    50,
-    -164,
+    -96,
+    54,
+    -145,
   );
   const iceBand = new T.MeshBasicMaterial({
     color: 0xe6ffff,
@@ -272,6 +272,29 @@ async function world(T, files, renderer) {
   }
   const batches = new Map();
   function piece(i, g, m, x, y, z, w, h, l, ry = 0, rx = 0, rz = 0) {
+    // Split long slabs at metre intervals. Shared end coordinates prevent seams.
+    if (i === 1 && g === cube && l > 100 && z < -100) {
+      for (let j = 0; j < l; j++) {
+        const d = -z - l * 0.5 + j,
+          x0 = bend(d),
+          x1 = bend(d + 1);
+        piece(
+          i,
+          g,
+          m,
+          x + (x0 + x1) * 0.5 - bend(d + 0.5),
+          y,
+          -d - 0.5,
+          w,
+          h,
+          1,
+        );
+        const segment = batches.get([i, g.id, m.id].join("/")).list.at(-1);
+        segment.elements[8] = x0 - x1;
+      }
+      return;
+    }
+    if (i === 1) x += bend(-z);
     const key = [i, g.id, m.id].join("/");
     if (!batches.has(key)) batches.set(key, { i, g, m, list: [] });
     const mat = new T.Matrix4().compose(
@@ -408,68 +431,210 @@ async function world(T, files, renderer) {
   floor.rotation.x = -pi / 2;
   floor.receiveShadow = true;
   ring(0, pearl, 0, -0.35, 0, 28.8, 0.42);
-  for (const r of [7.35, 8, 8.14, 12.5, 18, 22, 24.8, 28.8])
+  for (const r of [7.35, 8, 8.14, 28.8])
     ring(0, r === 8 ? teal : silver, 0, 0.002, 0, r, r === 8 ? 0.065 : 0.019);
-  const arcGeo = new T.CylinderGeometry(27, 27, 1, 144, 1, true);
-  const atriumGlass = place(arcGeo, crystal, 0, 16.3, 0);
-  atriumGlass.scale.y = 18;
-  for (let n = 0; n < 32; n++) {
-    const a = ((n + 0.5) * tau) / 32,
-      x = sin(a),
-      z = cos(a);
-    if (n % 4 === 1 || n % 4 === 2) {
-      for (let j = 0; j < 6; j++)
-        shelf(0, x * 26, j * 4.6, z * 26, 5.08, a, true);
-    }
-    if (n % 2 === 0) {
-      const b = ((n + 1) * tau) / 32,
-        u = sin(b),
-        v = cos(b);
-      cyl(0, pearl, u * 25.27, 13, v * 25.27, 0.27, 26);
-      cyl(0, silver, u * 24.97, 13, v * 24.97, 0.074, 26);
-      tube(
+  // Break the enclosing drum into offset terraces with open seams of sky.
+  const ledges = [];
+  function terrace(a0, span, y, r, rise, width, count) {
+    const path = (t) => {
+      const a = a0 + span * t,
+        radius = r + 1.8 * sin(t * pi * 1.5 + a0);
+      return [radius * sin(a), y + t * rise, radius * cos(a), a, radius];
+    };
+    for (let j = 0; j < count; j++) {
+      const t = (j + 0.5) / count,
+        [x, h, z, a, radius] = path(t),
+        w = (span * radius) / count;
+      box(0, pearl, x, h, z, w * 1.13, 0.46, width, a);
+      const inset = width * 0.5;
+      for (const [mat, offset, v, b] of [
+        [teal, inset, -0.04, 0.17],
+        [lit, inset + 0.05, 0.09, 0.034],
+        [silver, inset, 1.24, 0.056],
+      ]) {
+        box(
+          0,
+          mat,
+          x - offset * sin(a),
+          h + v,
+          z - offset * cos(a),
+          w * 1.12,
+          b,
+          0.11,
+          a,
+        );
+      }
+      box(
         0,
-        pearl,
-        [
-          [u * 25.27, 19, v * 25.27],
-          [u * 24, 25, v * 24],
-          [u * 17, 31, v * 17],
-          [u * 9.5, 33, v * 9.5],
-        ],
-        0.21,
+        crystal,
+        x - inset * sin(a),
+        h + 0.68,
+        z - inset * cos(a),
+        w * 1.08,
+        1.12,
+        0.06,
+        a,
       );
+      ledges.push([x - inset * sin(a), h, z - inset * cos(a), a]);
+      if (j % 3 === 0) shelf(0, x, h + 0.22, z, w * 0.95, a);
     }
   }
-  for (let j = 1; j <= 6; j++) {
-    const y = j * 4.6 - 0.38;
-    const deck = place(new T.RingGeometry(22.4, 28, 112), pearl, 0, y, 0);
-    deck.rotation.x = pi / 2;
-    deck.material.side = T.DoubleSide;
-    ring(0, pearl, 0, y, 0, 22.45, 0.36);
-    ring(0, teal, 0, y - 0.04, 0, 22.11, 0.115);
-    ring(0, lit, 0, y + 0.075, 0, 22.08, 0.052);
-    ring(0, silver, 0, y + 1.32, 0, 22.51, 0.065);
-    const rail = place(arcGeo, crystal, 0, y + 0.82, 0);
-    rail.scale.set(0.832, 1, 0.832);
+  terrace(0.15, 1.58, 5.8, 21, 4.8, 4.4, 18);
+  terrace(1.08, 2.04, 14.6, 23, -4.2, 4, 26);
+  terrace(2.12, 1.42, 20, 17, 6, 3.8, 17);
+  terrace(3.32, 1.94, 14.4, 25, 4, 4.6, 22);
+  terrace(4.36, 1.57, 5.3, 21, 4.5, 4.3, 19);
+  terrace(5.12, 1.52, 22.5, 18, -7.7, 3.1, 16);
+  for (let n = 0; n < 32; n++) {
+    if (n % 4 !== 1 && n % 4 !== 2) continue;
+    const a = ((n + 0.5) * tau) / 32;
+    const floors = [3, 1, 2, 5, 2, 1, 4, 2][Math.floor(n / 4)];
+    for (let j = 0; j < floors; j++)
+      shelf(0, 26 * sin(a), j * 3.65, 26 * cos(a), 5.07, a, j === 0);
   }
-  for (const r of [9, 9.5, 10.1, 14])
-    ring(0, r === 9.5 ? lit : pearl, 0, 33 - (r - 9) * 0.16, 0, r, 0.15);
-  for (let j = 0; j < 3; j++) {
-    const hoop = ring(
+  // A flight of stairs stops at a free-standing opening onto another sky.
+  const portal = new T.MeshBasicMaterial({ map: display, side: T.DoubleSide });
+  function threshold(i, x, y, z, r, turn) {
+    const shape = new T.Shape();
+    shape.moveTo(-r, 0);
+    shape.lineTo(-r, 1.57 * r);
+    shape.absarc(0, r * 1.57, r, pi, 0, true);
+    shape.lineTo(r, 0);
+    shape.closePath();
+    const pane = new T.ShapeGeometry(shape, 48),
+      uv = pane.attributes.uv;
+    for (let j = 0; j < uv.count; j++)
+      uv.setXY(j, 0.5 + uv.getX(j) / (r * 2.6), uv.getY(j) / (r * 2.57));
+    piece(i, pane, portal, x, y, z, 1, 1, 1, turn);
+    for (const [mat, f, thickness] of [
+      [pearl, 1.1, 0.21],
+      [lit, 1, 0.048],
+      [teal, 1.22, 0.048],
+    ]) {
+      const arc = new T.TorusGeometry(r * f, thickness, 10, 48, pi);
+      piece(i, arc, mat, x, y + 1.57 * r, z, 1, 1, 1, turn);
+      for (const sign of [-1, 1])
+        box(
+          i,
+          mat,
+          x + sign * r * f * cos(turn),
+          y + 0.785 * r,
+          z - sign * r * f * sin(turn),
+          2 * thickness,
+          1.57 * r,
+          2 * thickness,
+          turn,
+        );
+    }
+    box(i, pearl, x, y - 0.13, z, r * 2.6, 0.25, 1.8, turn);
+  }
+  threshold(0, -17, 9.6, -6, 3.25, 0.47);
+  // Echoes of the doorway high above the broken stair.
+  for (let n = 1; n <= 3; n++) {
+    const r = 3.33 + n * 0.25;
+    piece(
       0,
-      j === 1 ? teal : lit,
-      0,
-      16.7 + j * 1.35,
-      0,
-      11.5 + j * 1.7,
-      0.072,
+      new T.TorusGeometry(r, 0.076, 10, 48, pi),
+      pearl,
+      -17 - n * 0.8,
+      14.7 + n * 0.52,
+      -6 - n * 1.3,
+      1,
+      1,
+      1,
+      0.47,
     );
-    hoop.rotation.z = 0.12;
-    hoop.rotation.x += 0.13 * j;
+  }
+  for (let n = 0; n < 32; n++) {
+    const t = n / 31;
+    const x = -9.5 - 7.5 * t - 2.85 * sin(pi * t),
+      z = 10 - 16 * t;
+    const a = Math.atan2(7.5 + 2.85 * pi * cos(pi * t), 16);
+    const y = 3.25 + 6.35 * t;
+    box(0, pearl, x, y, z, 3.95, 0.185, 0.71, a);
+    box(0, teal, x, y - 0.11, z, 3.92, 0.073, 0.69, a);
+  }
+  // Suspended causeways loop back on themselves above the atrium.
+  function ribbon(coords, w) {
+    const path = new T.CatmullRomCurve3(coords.map((p) => V(...p)));
+    for (let j = 0; j < 72; j++) {
+      const p = path.getPointAt(j / 72),
+        q = path.getPointAt((j + 1) / 72);
+      const dir = q.clone().sub(p),
+        center = p.lerp(q, 0.5);
+      const a = atan2(dir.x, dir.z),
+        pitch = -atan2(dir.y, hypot(dir.x, dir.z));
+      box(
+        0,
+        crystal,
+        ...center.toArray(),
+        w,
+        0.22,
+        dir.length() * 1.18,
+        a,
+        pitch,
+      );
+      for (const s of [-1, 1]) {
+        const x = center.x + s * w * 0.5 * cos(a),
+          z = center.z - s * w * 0.5 * sin(a);
+        box(
+          0,
+          pearl,
+          x,
+          center.y,
+          z,
+          0.25,
+          0.32,
+          dir.length() * 1.26,
+          a,
+          pitch,
+        );
+        box(
+          0,
+          lit,
+          x,
+          center.y - 0.18,
+          z,
+          0.1,
+          0.06,
+          dir.length() * 1.25,
+          a,
+          pitch,
+        );
+      }
+    }
+  }
+  ribbon(
+    [
+      [-49, 5, -24],
+      [-20, 7, -13],
+      [-8, 5, -16],
+      [9, 9, -12],
+      [18, 14, 2],
+      [8, 19, 13],
+      [-19, 21, 7],
+      [-35, 17, -5],
+    ],
+    2.7,
+  );
+  // Offset the open skylight from the root island.
+  for (const r of [8.5, 8.9, 10.6]) {
+    const halo = ring(
+      0,
+      r === 8.9 ? lit : pearl,
+      3,
+      24,
+      -6,
+      r,
+      r === 8.5 ? 0.24 : 0.084,
+    );
+    halo.rotation.x += 0.48;
+    halo.rotation.y = 0.28;
   }
   // Walk between the bookcases lining the entrance.
   for (const i of [1, 2, 3, 4, 5, 6, 7, 8])
     for (const s of [-1, 1]) {
+      if ((i === 1 && s === 1) || (i === 2 && s === -1)) continue;
       const x = 5.45 * s;
       for (let k = 0; k < 2; k++)
         for (let j = 0; j < (i === 1 ? 1 : 2); j++)
@@ -844,6 +1009,12 @@ async function world(T, files, renderer) {
       ring(i, lit, 0, h + 11.6, -76, 6.3, 0.09);
     }
   }
+  function stackHeight(n, s) {
+    return (
+      1 +
+      Math.round(1.9 + 1.45 * sin(n * 0.72 + s * 1.5) + 0.44 * cos(n * 1.83))
+    );
+  }
   for (const s of [-1, 1]) {
     for (let n = 0; n < 4; n++)
       for (let j = 0; j < 3; j++)
@@ -851,7 +1022,7 @@ async function world(T, files, renderer) {
 
     for (let n = 0; n < 7; n++) {
       for (let k = 0; k < 2; k++)
-        for (let j = 0; j < 3; j++)
+        for (let j = 0; j < stackHeight(n, s); j++)
           shelf(
             1,
             s * (5.4 + k * 4.9),
@@ -863,7 +1034,7 @@ async function world(T, files, renderer) {
           );
     }
     for (let n = 0; n < 28; n++)
-      for (let j = 0; j < 3; j++)
+      for (let j = 0; j < stackHeight(n + 7, s); j++)
         shelf(1, s * 6.8, j * 3.64, -rowDepth(n + 8), 8, 0);
   }
   const flightBooks = [];
@@ -1058,6 +1229,43 @@ async function world(T, files, renderer) {
     -22,
     0,
   );
+  // A low bank of mist drifts between the fragments, below eye level on the bridges.
+  const veil = cloudMat.clone();
+  veil.opacity = 0.65;
+  for (const [x, y, z, w, h] of [
+    [-18, 1, -12, 32, 6],
+    [11, 1, -16, 26, 6],
+    [20, 0, 11, 32, 4],
+    [-11, 15, -19, 28, 7],
+  ]) {
+    piece(0, spray, veil, x, y, z, w, h, 1, atan2(-x, -z));
+  }
+  const bloom = canvas(128, 128),
+    glowRamp = bloom.createRadialGradient(64, 64, 0, 64, 64, 62);
+  glowRamp.addColorStop(0, "#fffef4f0");
+  glowRamp.addColorStop(0.18, "#e6fbff81");
+  glowRamp.addColorStop(0.47, "#ade7ff28");
+  glowRamp.addColorStop(1, "#8cdeff00");
+  bloom.fillStyle = glowRamp;
+  bloom.fillRect(0, 0, 128, 128);
+  const glow = new T.SpriteMaterial({
+    map: tex(bloom),
+    opacity: 0.62,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  for (const [x, y, z, w] of [
+    [-14, 10, -4, 7],
+    [-20, 10, -4, 8],
+    [-5, 3, -11, 13],
+    [7, 5, -12, 18],
+    [-11, 16, 7, 15],
+  ]) {
+    const o = new T.Sprite(glow);
+    o.position.set(x, y, z);
+    o.scale.set(w, w, 1);
+    scene.add(o);
+  }
   // Recessed individual volumes break up the flush bindings at eye level.
   function spine(color, index) {
     const cover = canvas(96, 384);
@@ -1106,6 +1314,7 @@ async function world(T, files, renderer) {
     for (const s of [-1, 1])
       for (let k = 0; k < 2; k++)
         for (let row = 0; row < 7; row++) {
+          if (i === 0 && s === -1) continue;
           let along = -2.38;
           while (along < 2.35) {
             const w = 0.06 + rand() * 0.088,
@@ -1165,8 +1374,9 @@ async function world(T, files, renderer) {
     }
     for (let n = 0; n < 7; n++) {
       const z = -rowDepth(n + 1);
-      box(1, teal, s * 2.93, 5.4, z, 0.08, 10.85, 0.82);
-      box(1, lit, s * 2.874, 5.4, z, 0.045, 10.85, 0.085);
+      const top = stackHeight(n, s) * 3.64;
+      box(1, teal, s * 2.93, top / 2, z, 0.08, top, 0.82);
+      box(1, lit, s * 2.874, top / 2, z, 0.045, top, 0.085);
     }
     for (let n = 0; n < 5; n++) {
       const a = n * 0.6;
@@ -1264,8 +1474,9 @@ async function world(T, files, renderer) {
       const d = rowDepth(j + 1);
       piece(1, spray, shadow, s * 6.5, 0.023, -d, 12, 3.2, 1, 0, -pi / 2);
       if (j >= 7) {
-        box(1, teal, s * 2.78, 5.4, -d, 0.09, 10.86, 0.81);
-        box(1, lit, s * 2.72, 5.4, -d, 0.04, 10.86, 0.08);
+        const top = stackHeight(j, s) * 3.64;
+        box(1, teal, s * 2.78, top / 2, -d, 0.09, top, 0.81);
+        box(1, lit, s * 2.72, top / 2, -d, 0.04, top, 0.08);
       }
     }
   }
@@ -1306,37 +1517,57 @@ async function world(T, files, renderer) {
       piece(1, plateGeo, plateMat, x, 2.48, -d, 1, 1, 1, (-s * pi) / 2);
       tiles.push(j % 8, 4 - Math.floor(j / 8));
     }
-    if (j % 2 === 0) {
-      piece(1, arch, pearl, 0, 5.45, -d, 3.22, 3.9, 6);
-      piece(1, arch, lit, 0, 5.45, -d + 0.04, 3.11, 3.79, 3);
+    // Distinct gaps in the roof frame glimpses of an inverted library.
+    if (j % 7 === 2 || j % 7 === 3 || j % 7 === 6) {
+      const tilt = 0.13 * sin(j * 2.3);
+      piece(1, arch, pearl, 0, 5.7, -d, 3.6, 4.6 + sin(j), 6, 0, 0, tilt);
+      piece(
+        1,
+        arch,
+        lit,
+        0,
+        5.7,
+        -d + 0.04,
+        3.48,
+        4.48 + sin(j),
+        3,
+        0,
+        0,
+        tilt,
+      );
+    }
+    if (j % 6 === 2) {
+      const side = sin(j) > 0 ? 1 : -1;
+      for (let n = 0; n < 11; n++) {
+        const x = (n - 5) * 0.64;
+        box(1, pearl, x, 6.8 + side * x * 0.55, -d, 0.68, 0.15, 2.4);
+        box(1, teal, x, 6.71 + side * x * 0.55, -d, 0.64, 0.055, 2.37);
+      }
+    }
+    if (j % 6 === 4) {
+      const anchor = V(0.7, 12.8, -d);
+      const rotation = new T.Matrix4().makeRotationZ(pi + 0.25 * sin(j));
+      const counts = new Map(
+        [...batches].map(([key, b]) => [key, b.list.length]),
+      );
+      shelf(1, 0, 0, 0, 6, 0, true);
+      anchor.x += bend(d);
+      rotation.setPosition(anchor);
+      for (const [key, b] of batches)
+        for (let n = counts.get(key) || 0; n < b.list.length; n++)
+          b.list[n].premultiply(rotation);
     }
   }
   plateGeo.setAttribute(
     "atlasTile",
     new T.InstancedBufferAttribute(new Float32Array(tiles), 2),
   );
-  const vault = new T.CylinderGeometry(
-    3.25,
-    3.25,
-    132,
-    40,
-    1,
-    true,
-    pi * 1.5,
-    pi,
-  );
-  piece(1, vault, crystal, 0, 5.5, -133, 1, 1, 1, 0, -pi / 2);
-  for (const x of [-2, 0, 2])
-    box(
-      1,
-      silver,
-      x,
-      5.5 + Math.sqrt(3.25 ** 2 - x * x),
-      -133,
-      0.062,
-      0.062,
-      132,
-    );
+  for (const [x, y, z] of [
+    [-2, 7, -89],
+    [3, 10, -124],
+    [-2, 6, -175],
+  ])
+    threshold(1, x, y, z, 2.3, 0.25);
   for (let n = 0; n < 35; n++)
     box(1, silver, 0, 0.014, -66 - n * 4, 4.6, 0.012, 0.025);
   box(1, crystal, 0, 0.58, -203.75, 23.8, 1.2, 0.11);
@@ -1461,26 +1692,33 @@ async function world(T, files, renderer) {
       a * 0.39,
     );
   }
-  // Cascading strips of greenery under the upper galleries.
-  for (let j = 0; j < 110; j++) {
-    const a = j * 2.4,
-      r = 21.81,
-      y = 8.96 + (j % 4) * 4.6;
-    for (let k = 0; k < 4; k++)
-      piece(
-        0,
-        spray,
-        foliage,
-        r * sin(a + k * 0.027),
-        y - 0.28 * k,
-        r * cos(a + k * 0.027),
-        1.25 - k * 0.19,
-        1.3 + rand() * 0.6,
-        1,
-        a,
-        0,
-        0.2,
-      );
+  for (const [x, y, z, a] of ledges)
+    if (rand() < 0.69) {
+      for (let n = 0; n < 5; n++)
+        piece(
+          0,
+          spray,
+          foliage,
+          x + 0.48 * n * cos(a),
+          y - 0.25 * n,
+          z - 0.48 * n * sin(a),
+          1.7 - 0.23 * n,
+          1.1 + rand(),
+          1,
+          a,
+          0,
+          0.2,
+        );
+    }
+  for (const [x, y, z, w, h] of [
+    [-23, 3, -14, 32, 6],
+    [-9, 12, -19, 24, 5],
+    [12, 5, -23, 25, 8],
+    [22, 8, 2, 27, 9],
+    [2, 16, 12, 25, 6],
+    [-13, 17, 5, 28, 5],
+  ]) {
+    piece(0, spray, cloudMat, x, y, z, w, h, 1, atan2(-x, -z));
   }
   for (const { i, g, m, list } of batches.values()) {
     const o = new T.InstancedMesh(g, m, list.length);
