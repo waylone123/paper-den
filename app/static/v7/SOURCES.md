@@ -1,6 +1,6 @@
 # 环廊图书馆 · Paper Den
 
-Serve app/static and open /v7/. plan.js describes the three floors, rooms, stair flights and routes in polar coordinates. hall.js batches geometry by material, including a procedural spine atlas, acrylic partitions and glazed skylights and views using ../v5/sky.jpg and ../v5/field.jpg (see ../v5/SOURCES.md for the CC0 credits). tour.js handles first-person movement, destination selection and depth-based contact shadows. The motion pass computes occlusion at the native depth-buffer resolution before scaling the finished image to the display. Run node tests/hall.cjs from the repository root. The former landscape is still available via the guide.
+Serve app/static and open /v7/. plan.js describes the three floors, rooms, stair flights and routes in polar coordinates. hall.js batches geometry by material, including a procedural spine atlas, acrylic partitions and glazed skylights and views using ../v5/sky.jpg and ../v5/field.jpg (see ../v5/SOURCES.md for the CC0 credits). retro.js builds the 24 room installations, floor-specific glass galleries, and low-detail bookshelf faces. tour.js handles first-person movement, destination selection and depth-based contact shadows. The motion pass computes occlusion at the native depth-buffer resolution before scaling the finished image to the display. Run node tests/hall.cjs from the repository root. The former landscape is still available via the guide.
 
 ## 云穹图书馆
 

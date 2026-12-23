@@ -10,7 +10,7 @@ const locations = rooms.flatMap((floor, f) => floor.map((_, id) => [f, id]));
 let count = 0;
 for (const [floor, index] of locations) {
   for (const [f, id] of locations) {
-    let p = [index * bay, 11.45, floor];
+    let p = [index * bay, 10.84, floor];
     for (const target of routeTo(p, f, id)) {
       const [a, r, h] = p;
       for (let k = 1; k <= 250; k++) {
@@ -27,7 +27,7 @@ for (const [floor, index] of locations) {
     }
     assert.equal(p[2], f);
     assert(Math.abs(wrap(p[0] - id * bay)) < 0.001);
-    assert.equal(p[1], 11.45);
+    assert.equal(p[1], 10.84);
     count++;
   }
 }

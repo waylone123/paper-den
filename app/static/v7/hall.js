@@ -231,12 +231,30 @@ function buildHall(T, renderer) {
     uniform sampler2D meadow;
     void main(){
       vec3 v=normalize(p-cameraPosition);
-      float x=.46+.39*dot(normalize(p.xz),vec2(v.z,-v.x));
+      float x=.46+.4*dot(normalize(p.xz),vec2(v.z,-v.x))+.12*sin(2.*atan(p.x,p.z));
       float horizon=v.y+.017+p.y*.009;
       vec3 blue=daylight(vec2(x,.135+horizon*1.53));
       vec3 grass=texture2D(meadow,vec2(x,.53+horizon*1.54)).rgb;
       grass=mix(grass*vec3(.95,1.09,.98),vec3(.84,.97,1.),.24*smoothstep(-.12,0.,horizon));
-      gl_FragColor=vec4(mix(grass,blue,smoothstep(-.02,.035,horizon)),1.);
+      vec3 color=mix(grass,blue,smoothstep(-.02,.035,horizon));
+      if(p.y>3.3){
+        // Upper galleries look out above the cloud bank.
+        vec3 cloud=daylight(vec2(x,.12+abs(horizon)*1.35));
+        color=mix(mix(vec3(1.,.91,.76),cloud,.68),blue,smoothstep(-.07,.09,horizon));
+        if(p.y>6.8){
+          vec3 dusk=mix(vec3(.99,.65,.39),vec3(.25,.59,.84),smoothstep(-.3,.8,v.z));
+          color=mix(color,dusk,.44);
+          vec2 q=vec2(v.x*.9,v.y-.16);
+          float d=length(q);
+          float disk=1.-smoothstep(.175,.178,d);
+          vec3 orb=mix(vec3(.99,.94,.79),vec3(.71,.83,.91),smoothstep(-.18,.12,q.x+.5*q.y));
+          float ring=length(vec2(q.x,(q.y+.33*q.x)*5.));
+          float band=smoothstep(.214,.219,ring)*(1.-smoothstep(.335,.34,ring));
+          color=mix(color,orb,disk*.89);
+          color=mix(color,vec3(1.,.95,.8),band*.78*(1.-step(0.,q.y+.33*q.x)*disk));
+        }
+      }
+      gl_FragColor=vec4(color,1.);
     }`);
   // Flat glazing lets the camera see a distant sky rather than a texture stuck to the ceiling.
   const skylight = daylightSurface(`
@@ -276,15 +294,16 @@ function buildHall(T, renderer) {
   sheer.transparent = true;
   sheer.opacity = 0.125;
   const glass = new T.ShaderMaterial({
+    vertexColors: true,
     side: T.DoubleSide,
     transparent: true,
     depthWrite: false,
     forceSinglePass: true,
-    vertexShader: `varying vec3 p,n;void main(){
+    vertexShader: `varying vec3 p,n,dye;void main(){dye=color;
    p=(modelMatrix*vec4(position,1.)).xyz;n=mat3(modelMatrix)*normal;
    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     uniforms: { clouds: { value: sky } },
-    fragmentShader: `varying vec3 p,n;uniform sampler2D clouds;void main(){
+    fragmentShader: `varying vec3 p,n,dye;uniform sampler2D clouds;void main(){
    vec3 v=normalize(p-cameraPosition),r=reflect(v,normalize(n));
    float f=pow(max(0.,1.-abs(dot(v,normalize(n)))),3.);
    vec3 q=p+r*2.7;
@@ -294,7 +313,10 @@ function buildHall(T, renderer) {
    light+=smoothstep(.41,.42,r.y)*(1.-smoothstep(.66,.67,r.y))*pane*.65;
    vec3 env=texture2D(clouds,vec2(.43+.32*r.x,.28+.6*r.y)).rgb;
    vec3 tint=mix(vec3(.17,.84,.98),env,.56*smoothstep(-.4,.5,r.y));
-   gl_FragColor=vec4(mix(tint,vec3(1.),min(.91,.34*f+.68*light)),.122+.5*f+.24*light);
+   float strength=1.-min(dye.r,min(dye.g,dye.b));
+   tint=mix(tint,dye,strength);
+   vec3 reflection=mix(env,vec3(1.),.76);
+   gl_FragColor=vec4(mix(tint,reflection,min(.96,.54*f+.66*light)),.095+.38*strength+.55*f+.21*light);
   }`,
   });
   // Batch architectural faces by finish. Coordinates are tangent, height, radius.
@@ -481,10 +503,38 @@ function buildHall(T, renderer) {
       }
     }
   }
-  shelves(7.36, 1);
-  shelves(9.82, -1);
+  // Side modules can be omitted independently to reveal a room or the full atrium.
+  function stacks(r, sign) {
+    shelves(r, sign);
+    arc(0.117, bay - 0.117, r, r, 0.042, 0.065, plain, 0xbffbff);
+    arc(0.117, bay - 0.117, r, r, 2.86, 2.89, plain, 0xb1d949);
+    const casing = flush();
+    books(r, sign);
+    return { casing, rows: flush() };
+  }
+  const inner = stacks(7.36, 1),
+    outer = stacks(9.82, -1);
+  const retro = retroLibrary({
+    T,
+    sky,
+    quad,
+    box,
+    arc,
+    coord,
+    patch,
+    plain,
+    white,
+    shade,
+    glass,
+    metal,
+    flush,
+    paint,
+    atlas,
+  });
+
   arc(0, bay, 7.24, 9.94, 0, 0, porcelain);
   arc(0, bay, 7.01, 10.22, 3.12, 3.12, ceiling, white, 1.5);
+  const passage = flush();
   arc(0, bay, 7.78, 9.36, 3.097, 3.097, skylight);
   for (const r of [7.78, 9.36]) {
     arc(
@@ -495,22 +545,13 @@ function buildHall(T, renderer) {
       3.045,
       3.12,
       plain,
-      [0xd4effb, 0xd4effb, 0x67abcd, 0x67abcd],
+      [0xeaffff, 0xeaffff, 0x67abcd, 0x67abcd],
     );
     arc(0, bay, r - 0.035, r + 0.035, 3.045, 3.045, plain);
-    const light = r < 8 ? r - 0.155 : r + 0.155;
-    arc(0, bay, light - 0.045, light + 0.045, 3.107, 3.107, plain);
   }
   for (let i = 0; i < 3; i++)
     box((i * bay) / 3, 0, 3.069, 8.57, 0.033, 0.043, 1.58, 0xe3f4fa);
-  for (const r of [7.36, 9.82]) {
-    arc(0.117, bay - 0.117, r, r, 0.042, 0.065, plain, 0xbffbff);
-    arc(0.117, bay - 0.117, r, r, 2.86, 2.89, plain, 0xb1d949);
-  }
-  const passage = flush();
-  books(7.36, 1);
-  books(9.82, -1);
-  const volumes = flush();
+  const ribbon = flush();
   // Radial reading rooms, full-height window reveals and the open gallery.
   const B = bay / 2;
   arc(-B, B, 9.94, 16, 0, 0, carpet, 0xf7f5f0, 2);
@@ -522,7 +563,6 @@ function buildHall(T, renderer) {
     arc(s * 0.101, s * B, 10.24, 10.24, 0, 3.12, glass);
     box(s * 0.102, 0, 1.57, 10.02, 0.045, 3.14, 0.46, 0xd3f5ff);
     box(s * 0.103, 0, 1.56, 7.18, 0.04, 3.12, 0.42, 0xd3f5ff);
-    arc(s * 0.102, s * B, 6.985, 6.985, 0, 3.12, plaster);
   }
   arc(-0.102, 0.102, 10, 10, 2.48, 3.12, plaster);
   box(B, 0, 1.56, 13.12, 0.1, 3.12, 5.82, white, plaster);
@@ -551,34 +591,7 @@ function buildHall(T, renderer) {
     patch(a, 0, 3.099, 12.05, 1.085, 0.51, plain);
   }
   arc(-B, B, 15.83, 15.83, 0, 0.47, plaster);
-  for (let i = -4; i <= 4; i++)
-    box((i * B) / 4, 0, 1.57, 15.9, 0.064, 3.14, 0.17, 0xbdbec1);
-  for (let j = 0; j < 7; j++) {
-    for (const s of [-1, 1]) {
-      const lo = 0.126 * s,
-        hi = (B - 0.012) * s;
-      const y = 0.24 + j * 0.36;
-      arc(lo, hi, 6.86, 6.985, y, y, plain);
-      arc(lo, hi, 6.86, 6.86, y - 0.032, y, plain, 0xedeeef);
-      for (let t = 0.132; t < B - 0.022; t += 0.007) {
-        const h = 0.19 + rand() * 0.137;
-        const idx = Math.floor(rand() * 256),
-          u = (idx % 32) / 32,
-          v = 1 - Math.floor(idx / 32) / 8;
-        quad(
-          atlas,
-          [
-            coord(s * t, 0, y, 6.88),
-            coord(s * (t + 0.0068), 0, y, 6.88),
-            coord(s * (t + 0.0068), 0, y + h, 6.88),
-            coord(s * t, 0, y + h, 6.88),
-          ],
-          0xd6d5d3,
-          [u, v - 0.125, u + 0.03125, v],
-        );
-      }
-    }
-  }
+
   const shell = flush();
   // Keep the planting beds in the recessed window sill, outside the walking area.
   for (const side of [-1, 1]) {
@@ -621,106 +634,9 @@ function buildHall(T, renderer) {
     }
   }
   const greenery = flush();
-  function curvedBack(x, r, s, col) {
-    for (let i = 0; i < 20; i++) {
-      const strip = (j, h, d) => {
-        const u = j / 10 - 1;
-        return [
-          x + u * 0.243,
-          0.46 + h * (0.382 - 0.052 * u ** 6),
-          r + s * (0.19 + 0.08 * h - 0.117 * u * u + d),
-        ];
-      };
-      for (let d of [0, 0.028])
-        quad(
-          plain,
-          [
-            strip(i, 0, d),
-            strip(i + 1, 0, d),
-            strip(i + 1, 1, d),
-            strip(i, 1, d),
-          ],
-          dim(col, 0.92 + 0.08 * Math.cos(i * 0.21)),
-        );
-      quad(
-        plain,
-        [
-          strip(i, 1, 0),
-          strip(i + 1, 1, 0),
-          strip(i + 1, 1, 0.028),
-          strip(i, 1, 0.028),
-        ],
-        col,
-      );
-    }
-  }
-  function furniture(type) {
-    const w = [4, 3.85, 3.3, 3.95][type];
-    patch(0, 0, 0.006, 13.45, 6.9, 4.55, shade);
-    box(0, 0, 0.74, 13.45, w, 0.055, 1.18, white, type === 1 ? plain : wood);
-    for (let s of [-1, 1]) {
-      box(0, s * (w / 2 - 0.18), 0.36, 13.45, 0.075, 0.72, 1, metal);
-      box(0, s * 1.22, 2.56, 13.45, 0.009, 1.12, 0.009, metal);
-      for (let x of [-1.14, 0, 1.14]) {
-        const r = 13.45 + s * 0.886;
-        patch(0, x, 0.009, r, 1.05, 0.87, shade);
-        for (let dx of [-0.2, 0.2])
-          for (let dz of [-0.17, 0.17])
-            box(0, x + dx, 0.21, r + dz, 0.026, 0.42, 0.026, 0x514c48);
-        const fabric = [0x9acb45, 0x4daacc, 0x579adc, 0x86bd61][type];
-        box(0, x, 0.444, r, 0.48, 0.07, 0.45, fabric);
-        curvedBack(x, r, s, fabric);
-        if (type === 1) {
-          box(0, x, 0.91, 13.45 + s * 0.17, 0.065, 0.29, 0.055, metal);
-          box(0, x, 1.121, 13.45 + s * 0.18, 0.516, 0.31, 0.035, 0x393e42);
-          box(0, x, 0.78, 13.45 + s * 0.435, 0.33, 0.02, 0.13, metal);
-        } else
-          for (let k = 0; k < type + 1; k++)
-            box(
-              0.002 * k,
-              x,
-              0.787 + 0.04 * k,
-              13.45 + s * 0.32,
-              0.253,
-              0.039,
-              0.18,
-              pick([0xdbd3c8, 0x746760, white]),
-            );
-      }
-    }
-    for (const x of [-1.14, 0, 1.14]) {
-      patch(0, x, 0.769, 13.45, 0.7, 0.41, shade);
-      box(0, x, 0.78, 13.45, 0.215, 0.022, 0.095, metal);
-      box(0, x, 0.931, 13.45, 0.019, 0.31, 0.019, 0x4f4a46);
-      box(0, x, 1.09, 13.45, 0.453, 0.037, 0.085, 0x62605c);
-      patch(0, x, 1.071, 13.45, 0.45, 0.083, plain);
-    }
-    box(0, 0, 1.96, 13.45, 3.25, 0.077, 0.121, 0x2284a5);
-    patch(0, 0, 1.917, 13.45, 3.21, 0.103, plain);
-    for (let s of [-1, 1]) {
-      const a = s * B;
-      for (let k = 0; k < 7; k++) {
-        box(a, -s * 0.24, 0.17 + k * 0.345, 13.35, 0.38, 0.033, 4.55);
-        for (let j = 0; j < 85; j++) {
-          let h = 0.18 + rand() * 0.12;
-          box(
-            a,
-            -s * 0.24,
-            0.19 + k * 0.345 + h / 2,
-            11.18 + j * 0.051,
-            0.27,
-            h,
-            0.046,
-            pick([0xb9b3aa, 0x827567, 0xebebe9, 0xc7bfb6, 0x5b5753]),
-          );
-        }
-      }
-    }
-    return flush();
-  }
-  const interiors = [0, 1, 2, 3].map(furniture),
-    sections = [];
-  for (const group of interiors) group.add(greenery.clone());
+  const sections = [];
+  // + double stacks, < atrium opening, > room opening, o cross-gallery.
+  const layouts = ["+<o>+<o<", ">+<o><+o", "o<+><o>+"];
   const signs = paint(1024, 1536, (c, w, h) => {
     rooms.flat().forEach((name, i) => {
       const x = (i % 4) * 256,
@@ -733,7 +649,7 @@ function buildHall(T, renderer) {
         [0.92, "#006eab"],
         [1, "#33ceeb"],
       ]);
-      c.fillStyle = "#c3f05c";
+      c.fillStyle = ["#c3f05c", "#ffb550", "#00e5ff"][Math.floor(i / 8)];
       c.fillRect(x, y + 222, 256, 7);
       c.fillStyle = "#fff";
       c.font = "62px sans-serif";
@@ -752,6 +668,31 @@ function buildHall(T, renderer) {
         y = f * rise,
         k = i + f * 8;
       mount(shell, a, y);
+      const layout = layouts[f][i];
+      const structure = new T.Group(),
+        booksGroup = new T.Group();
+      mount(passage, a, y);
+      if (f === 0 || layout === "+") mount(ribbon, a, y);
+      const openInside = layout === "<" || layout === "o",
+        openOutside = layout === ">" || layout === "o";
+      if (!openInside) {
+        structure.add(inner.casing.clone());
+        booksGroup.add(inner.rows.clone());
+      }
+      if (!openOutside) {
+        structure.add(outer.casing.clone());
+        booksGroup.add(outer.rows.clone());
+      }
+      if (!openInside)
+        arc(0.117, bay - 0.117, 7.18, 7.18, 0.1, 2.844, retro.shelfPrint);
+      if (!openOutside)
+        arc(0.117, bay - 0.117, 9.99, 9.99, 0.1, 2.844, retro.shelfPrint);
+      const far = mount(flush(), a, y);
+      const details = retro.gallery(k, openInside, openOutside, layout === "+");
+      mount(details, a, y);
+      const suite = retro.room(k);
+      const windows = mount(retro.landscape(k), a, y);
+      if ([0, 2, 5, 7, 9, 13, 16, 22].includes(k)) suite.add(greenery.clone());
       const u = (i % 4) / 4,
         v = 1 - Math.floor(k / 4) / 6;
       quad(
@@ -769,14 +710,25 @@ function buildHall(T, renderer) {
       sections.push({
         a,
         f,
-        structure: mount(passage, a, y),
-        books: mount(volumes, a, y),
-        room: mount(interiors[(i + f) % 4], a, y),
+        windows,
+        far,
+        structure: mount(structure, a, y),
+        books: mount(booksGroup, a, y),
+        room: mount(suite, a, y),
       });
     }
   // Two half-turn stair flights with solid treads and laminated glass balustrades.
   function rail(a, b, r, y) {
-    arc(a, b, r, r, y, y + 1.04, glass);
+    arc(
+      a,
+      b,
+      r,
+      r,
+      y,
+      y + 1.04,
+      glass,
+      [0x00b6a1, 0xffa730, 0x2571f5][Math.round(y / rise)],
+    );
     arc(a, b, r, r, y + 1.04, y + 1.08, plain, metal);
     arc(a, b, r, r, y, y + 0.062, plain, metal);
     for (let t = a; t < b; t += 0.19)
@@ -808,7 +760,18 @@ function buildHall(T, renderer) {
       arc(l, h, 4.25, 6.18, H, H, plain, 0xe5f6fb);
       box(l, 0, H - 0.114, 5.215, 0.012, 0.228, 1.93, 0xc7c5c2);
       arc(l, h, 4.25, 4.25, H - 0.225, H, plain, 0x93cbdc);
-      arc(l, h, 4.25, 4.25, H, H + 1, glass);
+      arc(
+        l,
+        h,
+        4.25,
+        4.25,
+        H,
+        H + 1,
+        glass,
+        [0x37d4e0, 0x94dc38, 0xffbc30, 0xff6e52, 0x32dfb7, 0x2568da][
+          Math.floor(j / 12) + f * 3
+        ],
+      );
       arc(l, h, 4.25, 4.25, H + 1, H + 1.052, plain, metal);
       if (j % 2 === 0) box(l, 0, H + 0.5, 4.25, 0.024, 1, 0.024, metal);
       arc(l, h, 4.25, 6.18, H - 0.225, H - 0.225, plain, 0xc0c0bf);
@@ -861,6 +824,7 @@ function buildHall(T, renderer) {
     box(0, x, y + r, z, 0.056, 0.043, 0.056, metal);
   }
   scene.add(flush());
+  scene.add(retro.mobile());
   return {
     scene,
     update(a, r, f) {
@@ -869,7 +833,10 @@ function buildHall(T, renderer) {
         const close = Math.abs(s.f - f) < 0.65;
         s.structure.visible = close && d < 1.85;
         s.books.visible = close && d < 1.31;
-        s.room.visible = close && Math.abs(wrap(s.a - a)) < 0.86;
+        s.far.visible = !s.books.visible;
+        // Outer walls and prints are hidden by the slabs when viewed from another floor.
+        s.windows.visible = Math.abs(s.f - f) < 1.1;
+        s.room.visible = close && Math.abs(wrap(s.a - a)) < 1.31;
       }
     },
   };

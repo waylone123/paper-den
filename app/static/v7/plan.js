@@ -8,6 +8,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const room = (a) => ((Math.round(a / bay) % 8) + 8) % 8;
 const offset = (a) => wrap(a - room(a) * bay);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const entryRadius = 10.84;
 const origin = [-0.156, 8.47, 0];
 const stairHeight = (a) => clamp((a - start) / (end - start), 0, 1);
 const rooms = [
@@ -124,7 +125,7 @@ function routeTo(p, level, id) {
     add(a, 5.3);
   } else {
     add(id * bay, 8.5);
-    add(a, 11.45);
+    add(a, entryRadius);
   }
   return path;
 }

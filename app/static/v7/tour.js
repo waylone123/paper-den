@@ -164,13 +164,13 @@
         ? rooms[Math.round(f)][room(a)]
         : r < 7.3
           ? "中庭楼梯"
-          : "环形书廊");
+          : ["温室书廊", "云上工坊", "星环阁"][Math.round(f)]);
   }
   function arrive() {
     const { f, id, path, target } = trip;
     pos = path.at(-1);
     yaw = target;
-    pitch = id >= 0 ? -0.15 : id === -2 ? 0.27 : id === -3 ? pitch : -0.04;
+    pitch = id >= 0 ? -0.095 : id === -2 ? 0.27 : id === -3 ? pitch : -0.04;
     cancel();
     updateLocation();
     animate();
@@ -226,7 +226,10 @@
   rooms.forEach((floor, f) => {
     const heading = document.createElement("h3");
     heading.textContent =
-      f + 1 + "F　" + ["综合藏书", "研究与资料", "安静阅览"][f];
+      f +
+      1 +
+      "F　" +
+      ["温室书廊 · 综合藏书", "云上工坊 · 研究与资料", "星环阁 · 安静阅览"][f];
     const group = document.createElement("div");
     list.append(heading, group);
     [...floor, "中庭楼梯"].forEach((name, i) => {
@@ -286,7 +289,7 @@
         t.id === -3 ? t.target : t.target + wrap(look - t.target) * blend;
       yaw += wrap(wanted - yaw) * Math.min(1, dt * 7 + u ** 25);
       const tilt =
-        t.id >= 0 ? -0.15 : t.id === -2 ? 0.27 : t.id === -3 ? t.tilt : -0.04;
+        t.id >= 0 ? -0.095 : t.id === -2 ? 0.27 : t.id === -3 ? t.tilt : -0.04;
       pitch = t.tilt + (tilt - t.tilt) * u;
       if (u === 1) arrive();
     } else if (!dialog.open) {

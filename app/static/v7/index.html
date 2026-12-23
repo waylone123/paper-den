@@ -427,7 +427,7 @@
       const landscape = new URLSearchParams(location.search).has("tide");
       if (!landscape) {
         document.body.classList.add("indoor");
-        document.querySelector("#location span").textContent = "1F · 环形书廊";
+        document.querySelector("#location span").textContent = "1F · 温室书廊";
         document.querySelector("#hint").textContent = "正在打开图书馆…";
       }
       const link = document.createElement("a");
@@ -436,7 +436,7 @@
       document.querySelector("nav").append(link);
       for (const name of landscape
         ? ["map", "world", "view"]
-        : ["plan", "hall", "tour"]) {
+        : ["plan", "retro", "hall", "tour"]) {
         const script = document.createElement("script");
         script.async = false;
         script.src = name + ".js";
