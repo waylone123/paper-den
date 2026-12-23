@@ -120,7 +120,7 @@ function buildHall(T, renderer) {
   });
   const atlas = paint(2048, 2048, (c, w, h) => {
     const colors =
-      "efede9 f7f6f5 ece8dd dbd6d1 c8bfb5 f7f4ed bda584 a48667 7d7468 413e3b 545759 987762 cecccc d0bba0 afaea7 32373c e9dfce e7e3d9 ffffff ffffff b5bfbe c9beb0 a55344 889194".split(
+      "efede9 f7f6f5 ece8dd dbd6d1 c8bfb5 f7f4ed 94bd57 4098b6 7d7468 413e3b 545759 987762 cecccc d0bba0 afaea7 32373c e9dfce e7e3d9 ffffff ffffff b5bfbe c9beb0 a55344 2b78ae".split(
         " ",
       );
     const titles =
@@ -195,12 +195,72 @@ function buildHall(T, renderer) {
     }
     grain(c, w, h, 14);
   });
-  const view = material(
-    new T.TextureLoader().load("../v6/light.jpg", () =>
-      window.dispatchEvent(new Event("resize")),
-    ),
-  );
-  view.map.wrapS = T.RepeatWrapping;
+  // Use the same two photographic panoramas in the light well, windows and reflections.
+  const loader = new T.TextureLoader();
+  const refresh = () => window.dispatchEvent(new Event("resize"));
+  const sky = loader.load("../v5/sky.jpg", refresh);
+  const field = loader.load("../v5/field.jpg", refresh);
+  for (const map of [sky, field]) {
+    map.wrapS = T.MirroredRepeatWrapping;
+    map.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+  }
+  const worldVertex = `varying vec3 p;
+    void main(){
+      p=(modelMatrix*vec4(position,1.)).xyz;
+      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    }`;
+  const skyColor = `
+    uniform sampler2D clouds;
+    varying vec3 p;
+    vec2 roofUV(vec3 v) {
+      return vec2(.46,.61)+v.xz*vec2(-.057,.146)/max(.18,abs(v.y));
+    }
+    vec3 daylight(vec2 uv){
+      vec3 c=texture2D(clouds,uv).rgb;
+      return mix(c*vec3(.67,1.18,1.37),vec3(1.),smoothstep(.59,.92,c.r));
+    }`;
+  function daylightSurface(fragmentShader) {
+    return new T.ShaderMaterial({
+      side: T.DoubleSide,
+      vertexShader: worldVertex,
+      uniforms: { clouds: { value: sky }, meadow: { value: field } },
+      fragmentShader: skyColor + fragmentShader,
+    });
+  }
+  const view = daylightSurface(`
+    uniform sampler2D meadow;
+    void main(){
+      vec3 v=normalize(p-cameraPosition);
+      float x=.46+.39*dot(normalize(p.xz),vec2(v.z,-v.x));
+      float horizon=v.y+.017+p.y*.009;
+      vec3 blue=daylight(vec2(x,.135+horizon*1.53));
+      vec3 grass=texture2D(meadow,vec2(x,.53+horizon*1.54)).rgb;
+      grass=mix(grass*vec3(.95,1.09,.98),vec3(.84,.97,1.),.24*smoothstep(-.12,0.,horizon));
+      gl_FragColor=vec4(mix(grass,blue,smoothstep(-.02,.035,horizon)),1.);
+    }`);
+  // Flat glazing lets the camera see a distant sky rather than a texture stuck to the ceiling.
+  const skylight = daylightSurface(`
+    void main(){
+      vec3 v=normalize(p-cameraPosition);
+      vec2 uv=roofUV(v);
+      vec3 color=daylight(uv);
+      float rim=smoothstep(.56,.85,abs(length(p.xz)-8.57));
+      gl_FragColor=vec4(mix(color,vec3(.88,1.,1.),.09+.23*rim),1.);
+    }`);
+  // Intersect the reflected sight line with the ribbon skylight above this storey.
+  const porcelain = daylightSurface(`
+    void main(){
+      vec3 v=normalize(p-cameraPosition);
+      vec2 at=p.xz+v.xz*(3.12/max(.1,-v.y));
+      float dist=abs(length(at)-8.57);
+      float edge=abs(length(p.xz)-8.59);
+      float sun=1.-smoothstep(.29,1.35,dist);
+      vec3 blue=daylight(roofUV(v));
+      vec3 base=mix(vec3(.84,.895,.915),vec3(.47,.74,.82),smoothstep(.68,1.39,edge));
+      base+=vec3(.09,.125,.12)*exp(-pow(abs(edge-1.065)*12.,2.));
+      base=mix(base,vec3(.5,.74,.81),.18*(1.-sun));
+      gl_FragColor=vec4(mix(base,blue,.32*sun),1.);
+    }`);
   const sheer = paint(128, 256, (c, w, h) => {
     gradient(c, 0, 0, w, h, [
       [0, "#ffffff"],
@@ -214,7 +274,7 @@ function buildHall(T, renderer) {
     }
   });
   sheer.transparent = true;
-  sheer.opacity = 0.72;
+  sheer.opacity = 0.125;
   const glass = new T.ShaderMaterial({
     side: T.DoubleSide,
     transparent: true,
@@ -223,15 +283,18 @@ function buildHall(T, renderer) {
     vertexShader: `varying vec3 p,n;void main(){
    p=(modelMatrix*vec4(position,1.)).xyz;n=mat3(modelMatrix)*normal;
    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-    fragmentShader: `varying vec3 p,n;void main(){
+    uniforms: { clouds: { value: sky } },
+    fragmentShader: `varying vec3 p,n;uniform sampler2D clouds;void main(){
    vec3 v=normalize(p-cameraPosition),r=reflect(v,normalize(n));
-   float f=pow(1.-abs(dot(v,normalize(n))),3.);
+   float f=pow(max(0.,1.-abs(dot(v,normalize(n)))),3.);
    vec3 q=p+r*2.7;
    float strip=1.-smoothstep(.02,.13,abs(fract(q.x*.65+q.z*.47)-.5));
    float pane=1.-smoothstep(.32,.34,abs(fract(q.x*.65+q.z*.47)-.5));
    float light=smoothstep(.35,.65,r.y)+strip*.52+pane*.18;
    light+=smoothstep(.41,.42,r.y)*(1.-smoothstep(.66,.67,r.y))*pane*.65;
-   gl_FragColor=vec4(mix(vec3(.7,.79,.85),vec3(1.),min(1.,f+light)),.07+.59*f+.32*light);
+   vec3 env=texture2D(clouds,vec2(.43+.32*r.x,.28+.6*r.y)).rgb;
+   vec3 tint=mix(vec3(.17,.84,.98),env,.56*smoothstep(-.4,.5,r.y));
+   gl_FragColor=vec4(mix(tint,vec3(1.),min(.91,.34*f+.68*light)),.122+.5*f+.24*light);
   }`,
   });
   // Batch architectural faces by finish. Coordinates are tangent, height, radius.
@@ -337,19 +400,20 @@ function buildHall(T, renderer) {
     scene.add(copy);
     return copy;
   }
-  const metal = 0x969794;
+  const metal = 0x88aeba;
   function shelves(r, sign) {
     const a = 0.117,
       b = bay - a;
     const back = r - sign * 0.355;
     arc(a, b, back, back, 0, 3.12, sign === 1 ? plaster : glass);
-    arc(a, b, r, r, 0, 0.095, plain, 0x625d59);
-    arc(a, b, r, r, 2.85, 3.12, plaster);
+    arc(a, b, r, r, 0, 0.042, plain, 0x438aa4);
+    arc(a, b, r, r, 0.065, 0.095, plain, 0x438aa4);
+    arc(a, b, r, r, 2.89, 3.12, plaster, 0xe0faff);
     for (let j = 0; j <= 8; j++) {
       const y = 0.1 + j * 0.343;
       arc(a, b, back, r, y, y, plain, 0xf8f9fc);
-      arc(a, b, back, r, y - 0.022, y - 0.022, plain, 0xcaced1);
-      arc(a, b, r, r, y - 0.023, y, plain, [0xc5cad0, 0xc5cad0, white, white]);
+      arc(a, b, back, r, y - 0.022, y - 0.022, plain, 0xb0d8ec);
+      arc(a, b, r, r, y - 0.023, y, plain, [0x81c8df, 0x81c8df, white, white]);
       arc(a, b, r, r, y - 0.026, y - 0.023, plain, metal);
     }
     const n = sign === 1 ? 5 : 6;
@@ -419,14 +483,29 @@ function buildHall(T, renderer) {
   }
   shelves(7.36, 1);
   shelves(9.82, -1);
-  arc(0, bay, 7.24, 9.94, 0, 0, carpet);
+  arc(0, bay, 7.24, 9.94, 0, 0, porcelain);
   arc(0, bay, 7.01, 10.22, 3.12, 3.12, ceiling, white, 1.5);
-  for (let i = 0; i < 4; i++) {
-    const a = ((i + 0.5) * bay) / 4;
-    box(a, 0, 3.109, 8.56, 0.605, 0.017, 1.22, 0xd6d7d7);
-    patch(a, 0, 3.097, 8.56, 0.596, 1.209, plain);
-    for (let s of [7.44, 9.71])
-      box(a, 0, 3.105, s, 0.63, 0.016, 0.038, 0x979da1);
+  arc(0, bay, 7.78, 9.36, 3.097, 3.097, skylight);
+  for (const r of [7.78, 9.36]) {
+    arc(
+      0,
+      bay,
+      r,
+      r,
+      3.045,
+      3.12,
+      plain,
+      [0xd4effb, 0xd4effb, 0x67abcd, 0x67abcd],
+    );
+    arc(0, bay, r - 0.035, r + 0.035, 3.045, 3.045, plain);
+    const light = r < 8 ? r - 0.155 : r + 0.155;
+    arc(0, bay, light - 0.045, light + 0.045, 3.107, 3.107, plain);
+  }
+  for (let i = 0; i < 3; i++)
+    box((i * bay) / 3, 0, 3.069, 8.57, 0.033, 0.043, 1.58, 0xe3f4fa);
+  for (const r of [7.36, 9.82]) {
+    arc(0.117, bay - 0.117, r, r, 0.042, 0.065, plain, 0xbffbff);
+    arc(0.117, bay - 0.117, r, r, 2.86, 2.89, plain, 0xb1d949);
   }
   const passage = flush();
   books(7.36, 1);
@@ -438,11 +517,11 @@ function buildHall(T, renderer) {
   arc(-B, B, 10.22, 16, 3.12, 3.12, ceiling, white, 2);
   arc(-B, B, 6.2, 7.24, 0, 0, plaster);
   arc(-B, B, 6.2, 7.01, 3.12, 3.12, plain, 0xd4d5d7);
-  arc(-B, B, 6.2, 6.2, 3.12, rise, plain, 0xe4e3e0);
+  arc(-B, B, 6.2, 6.2, 3.12, rise, plain, 0xc8ecf8);
   for (let s of [-1, 1]) {
     arc(s * 0.101, s * B, 10.24, 10.24, 0, 3.12, glass);
-    box(s * 0.102, 0, 1.57, 10.02, 0.045, 3.14, 0.46, metal);
-    box(s * 0.103, 0, 1.56, 7.18, 0.04, 3.12, 0.42, metal);
+    box(s * 0.102, 0, 1.57, 10.02, 0.045, 3.14, 0.46, 0xd3f5ff);
+    box(s * 0.103, 0, 1.56, 7.18, 0.04, 3.12, 0.42, 0xd3f5ff);
     arc(s * 0.102, s * B, 6.985, 6.985, 0, 3.12, plaster);
   }
   arc(-0.102, 0.102, 10, 10, 2.48, 3.12, plaster);
@@ -501,6 +580,47 @@ function buildHall(T, renderer) {
     }
   }
   const shell = flush();
+  // Keep the planting beds in the recessed window sill, outside the walking area.
+  for (const side of [-1, 1]) {
+    const axis = side * 0.153;
+    box(axis, 0, 0.325, 15.7, 1.18, 0.65, 0.285, 0xe5f4fc);
+    box(axis, 0, 0.651, 15.7, 1.112, 0.012, 0.241, 0x66482c);
+    box(axis, 0, 0.575, 15.55, 1.18, 0.013, 0.008, 0x669aab);
+    for (let i = 0; i < 85; i++) {
+      const x = rand() - 0.5,
+        z = 15.64 + rand() * 0.12;
+      const height = 0.28 + 0.8 * rand(),
+        bend = (rand() - 0.5) * 0.55;
+      const breadth = 0.018 + 0.028 * rand();
+      const color = pick([0xaddc42, 0x60992c, 0x569f37, 0x91ca34, 0x68b743]);
+      const leaf = (t, s) =>
+        coord(
+          axis,
+          x + bend * t * t + s * breadth * Math.sin(PI * t),
+          0.66 + height * (1.32 * t - 0.54 * t * t),
+          z +
+            0.05 * Math.sin(i) * t -
+            0.018 * (1 - Math.abs(s)) * Math.sin(PI * t),
+        );
+      for (let j = 0; j < 5; j++)
+        for (const k of [-1, 1]) {
+          const a = j / 5,
+            b = (j + 1) / 5;
+          const c = dim(color, 0.85 + k * 0.15);
+          quad(
+            plain,
+            [leaf(a, 0), leaf(a, k), leaf(b, k), leaf(b, 0)],
+            [
+              dim(c, 0.48 + 0.52 * a),
+              dim(c, 0.39 + 0.6 * a),
+              dim(c, 0.39 + 0.6 * b),
+              dim(c, 0.48 + 0.52 * b),
+            ],
+          );
+        }
+    }
+  }
+  const greenery = flush();
   function curvedBack(x, r, s, col) {
     for (let i = 0; i < 20; i++) {
       const strip = (j, h, d) => {
@@ -547,7 +667,7 @@ function buildHall(T, renderer) {
         for (let dx of [-0.2, 0.2])
           for (let dz of [-0.17, 0.17])
             box(0, x + dx, 0.21, r + dz, 0.026, 0.42, 0.026, 0x514c48);
-        const fabric = [0x9a938b, 0x616b72, 0xb0987f, 0x65756e][type];
+        const fabric = [0x9acb45, 0x4daacc, 0x579adc, 0x86bd61][type];
         box(0, x, 0.444, r, 0.48, 0.07, 0.45, fabric);
         curvedBack(x, r, s, fabric);
         if (type === 1) {
@@ -575,7 +695,7 @@ function buildHall(T, renderer) {
       box(0, x, 1.09, 13.45, 0.453, 0.037, 0.085, 0x62605c);
       patch(0, x, 1.071, 13.45, 0.45, 0.083, plain);
     }
-    box(0, 0, 1.96, 13.45, 3.25, 0.077, 0.121, 0x56524e);
+    box(0, 0, 1.96, 13.45, 3.25, 0.077, 0.121, 0x2284a5);
     patch(0, 0, 1.917, 13.45, 3.21, 0.103, plain);
     for (let s of [-1, 1]) {
       const a = s * B;
@@ -600,13 +720,22 @@ function buildHall(T, renderer) {
   }
   const interiors = [0, 1, 2, 3].map(furniture),
     sections = [];
+  for (const group of interiors) group.add(greenery.clone());
   const signs = paint(1024, 1536, (c, w, h) => {
     rooms.flat().forEach((name, i) => {
       const x = (i % 4) * 256,
         y = Math.floor(i / 4) * 256;
-      c.fillStyle = "#f5f5f4";
-      c.fillRect(x, y, 256, 256);
-      c.fillStyle = "#37393a";
+      gradient(c, x, y, 256, 256, [
+        [0, "#e4ffff"],
+        [0.065, "#8ee5fe"],
+        [0.47, "#45b8e8"],
+        [0.48, "#0083c4"],
+        [0.92, "#006eab"],
+        [1, "#33ceeb"],
+      ]);
+      c.fillStyle = "#c3f05c";
+      c.fillRect(x, y + 222, 256, 7);
+      c.fillStyle = "#fff";
       c.font = "62px sans-serif";
       c.fillText(
         String(101 + Math.floor(i / 8) * 100 + (i % 8)),
@@ -656,8 +785,8 @@ function buildHall(T, renderer) {
   for (let f = 0; f < 3; f++) {
     const a = f * PI,
       y = f * rise;
-    arc(a - start, a + start, 4.25, 6.22, y, y, plain, 0xe2dfda);
-    arc(a - start, a + start, 4.25, 4.25, y - 0.22, y, plain, 0xbdbbb7);
+    arc(a - start, a + start, 4.25, 6.22, y, y, plain, 0xe6f7fc);
+    arc(a - start, a + start, 4.25, 4.25, y - 0.22, y, plain, 0x8ebacf);
     rail(a - start, a + start, 4.25, y);
     rail(a + start, a + 2 * PI - start, 6.22, y);
     if (!f || f === 2)
@@ -676,9 +805,9 @@ function buildHall(T, renderer) {
       const l = a + start + ((end - start) * j) / 36,
         h = l + (end - start) / 36,
         H = y + ((j + 1) * rise) / 36;
-      arc(l, h, 4.25, 6.18, H, H, plain, 0xe6e3de);
+      arc(l, h, 4.25, 6.18, H, H, plain, 0xe5f6fb);
       box(l, 0, H - 0.114, 5.215, 0.012, 0.228, 1.93, 0xc7c5c2);
-      arc(l, h, 4.25, 4.25, H - 0.225, H, plain, 0xc4c3bf);
+      arc(l, h, 4.25, 4.25, H - 0.225, H, plain, 0x93cbdc);
       arc(l, h, 4.25, 4.25, H, H + 1, glass);
       arc(l, h, 4.25, 4.25, H + 1, H + 1.052, plain, metal);
       if (j % 2 === 0) box(l, 0, H + 0.5, 4.25, 0.024, 1, 0.024, metal);
@@ -686,9 +815,51 @@ function buildHall(T, renderer) {
     }
   }
   arc(0, 2 * PI, 0, 6.2, -0.24, -0.24, plaster);
-  arc(0, 2 * PI, 0, 6.2, 10.4, 10.4, plain);
+  arc(0, 2 * PI, 0, 6.2, 10.4, 10.4, skylight);
   for (let i = 0; i < 20; i++)
     box((i * PI) / 10, 0, 10.33, 3.1, 0.046, 0.12, 6.2, metal);
+  // Suspended blown-glass lamps occupy only the open core, clear of the stairs.
+  const globe = new T.ShaderMaterial({
+    uniforms: { clouds: { value: sky } },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec3 pos,n;
+      void main(){
+        pos=(modelMatrix*vec4(position,1.)).xyz;
+        n=normalize(mat3(modelMatrix)*normal);
+        gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+      }`,
+    fragmentShader: `uniform sampler2D clouds;varying vec3 pos,n;
+      void main(){
+        vec3 v=normalize(pos-cameraPosition),N=normalize(n);
+        vec3 r=reflect(v,N);
+        float rim=pow(max(0.,1.+dot(v,N)),1.8);
+        vec3 env=texture2D(clouds,vec2(.46+.31*r.x,.56+.37*r.z)).rgb;
+        float window=smoothstep(.78,.84,r.y);
+        float band=pow(max(0.,1.-abs(r.y+.41)),22.);
+        float spec=pow(max(0.,dot(r,normalize(vec3(.65,.66,.3)))),46.);
+        vec3 tint=mix(vec3(.07,.68,.88),vec3(.57,.92,.89),smoothstep(-.8,.9,r.x));
+        vec3 color=mix(tint,env,.39)+vec3(.49,.38,.27)*(rim+window+.72*band)+spec;
+        gl_FragColor=vec4(color,clamp(.21+.69*rim+.61*window+.46*band+spec,0.,1.));
+      }`,
+  });
+  const ball = new T.SphereGeometry(1, 40, 28);
+  for (const [x, y, z, r] of [
+    [-0.65, 4.18, 0, 0.78],
+    [0.55, 3.62, -0.55, 0.4],
+    [0.61, 5.4, 0.52, 0.62],
+    [-1.42, 5.94, -0.5, 0.31],
+    [1.42, 4.32, -0.24, 0.23],
+    [-0.36, 6.68, 0.54, 0.42],
+    [0.42, 7.57, -0.56, 0.74],
+  ]) {
+    const mesh = new T.Mesh(ball, globe);
+    mesh.scale.setScalar(r);
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    box(0, x, (10.4 + y + r) / 2, z, 0.007, 10.4 - y - r, 0.007, 0x507784);
+    box(0, x, y + r, z, 0.056, 0.043, 0.056, metal);
+  }
   scene.add(flush());
   return {
     scene,

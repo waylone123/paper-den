@@ -57,6 +57,20 @@
   const motion = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1),
   });
+  // The depth derivatives in finish need one fragment per depth texel.
+  // Upscaling before that pass duplicates depth samples in regular bands.
+  const resolved = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const upscale = new T.Scene();
+  upscale.add(
+    new T.Mesh(
+      new T.PlaneGeometry(2, 2),
+      new T.MeshBasicMaterial({
+        map: resolved.texture,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    ),
+  );
   function render(moving = false) {
     const target = moving ? motion : rt;
     finish.uniforms.pixel.value.set(1 / target.width, 1 / target.height);
@@ -68,8 +82,12 @@
     hall.update(...pos);
     renderer.setRenderTarget(target);
     renderer.render(hall.scene, camera);
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(moving ? resolved : null);
     renderer.render(post, ortho);
+    if (moving) {
+      renderer.setRenderTarget(null);
+      renderer.render(upscale, ortho);
+    }
   }
   function resize() {
     const scale = Math.min(
@@ -83,7 +101,8 @@
       h = Math.round(innerHeight * scale);
     renderer.setSize(w, h, false);
     rt.setSize(w, h);
-    motion.setSize(Math.round(w * 0.74), Math.round(h * 0.74));
+    motion.setSize(Math.round(w * 0.82), Math.round(h * 0.82));
+    resolved.setSize(motion.width, motion.height);
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 1 ? 79 : 60;
     camera.updateProjectionMatrix();

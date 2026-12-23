@@ -320,26 +320,36 @@
           padding: 0 7px;
         }
       }
-      body.indoor {
-        color: #34393e;
-        font-family: system-ui, sans-serif;
-      }
       .indoor .glass,
       .indoor dialog {
-        background: #fffffff0;
-        border: 1px solid #fff9;
-        box-shadow: 0 4px 21px #2222;
-        border-radius: 9px;
+        background: linear-gradient(
+          172deg,
+          #fffffffa,
+          #eefcffda 49%,
+          #c1e9f4d4 52%,
+          #e4fbffdc
+        );
+        box-shadow:
+          inset 0 -2px 4px #76a4c74d,
+          0 4px 16px #004a7e24;
       }
       .indoor .blue,
       .indoor button:hover,
       .indoor button[aria-expanded="true"] {
-        background: #364048;
+        background: linear-gradient(
+          #befaff,
+          #4fb3f6 46%,
+          #087dc5 50%,
+          #1565b0 81%,
+          #3bbce4
+        );
         color: white;
-        box-shadow: none;
+        box-shadow:
+          inset 0 1px 2px white,
+          0 2px 5px #0d588e36;
       }
-      .indoor small {
-        color: #63696b;
+      .indoor nav.glass {
+        background: linear-gradient(#fffffffa, #e5f8fff5);
       }
       .indoor #stick {
         border-radius: 50%;
@@ -349,7 +359,7 @@
         justify-content: start;
       }
       .indoor nav button {
-        border-radius: 5px;
+        border-radius: 14px;
         font-weight: 500;
       }
       .indoor nav h3 {
