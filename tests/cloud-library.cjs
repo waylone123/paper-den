@@ -13,14 +13,15 @@ const {
   point,
   level,
   tour,
+  gate,
 } = new Function(
   src +
-    ";return {stop,walkable,clear,navigatorGrid,smoothRoute,point,level,tour}",
+    ";return {stop,walkable,clear,navigatorGrid,smoothRoute,point,level,tour,gate}",
 )();
 const route = navigatorGrid();
-for (let i = 0; i < 10; i++) {
+for (let i = 0; i < 11; i++) {
   assert(walkable(...stop(i)));
-  for (let j = 0; j < 10; j++)
+  for (let j = 0; j < 11; j++)
     if (j !== i) {
       const path = tour(route, stop(i), j, stop(j));
       assert(path.length > 1, i + " to " + j);
@@ -35,7 +36,7 @@ assert(!clear(stop(3), point(3, 0, 82)));
 assert(!walkable(...point(1, 6, 67)));
 assert.equal(level(...stop(6)), 16);
 assert.equal(level(...stop(2)), -10);
-console.log("90 station routes, floors and collisions passed");
+console.log("110 station routes, floors and collisions passed");
 const terrace = point(1, 0, 200);
 for (const s of [-1, 1])
   for (let n = 0; n < 35; n++) {
@@ -61,7 +62,21 @@ for (const [from, to, i] of [
   for (let d = 0; d < path.length; d += 0.1) assert(walkable(...path.at(d)));
   assert.deepEqual(path.at(path.length), to);
 }
-assert(!walkable(...point(1, 0, 204)));
+assert(walkable(...point(1, 0, 204)));
+assert(!walkable(5, 203.8));
+assert(!walkable(28, 278));
+assert(!walkable(-11.7, 266));
+assert(!walkable(0, 367));
+const climb = smoothRoute(tour(route, stop(10), 0, gate));
+let prior = 0;
+for (let d = 0; d < climb.length; d += 0.1) {
+  const p = climb.at(d);
+  assert(walkable(...p));
+  const y = level(...p);
+  assert(y >= prior && y - prior < 0.05);
+  prior = y;
+}
+assert.equal(level(...climb.at(climb.length)), 7.34);
 console.log("Both sides of 35 rows and round trip to terrace passed");
 // The camera must be able to reach each numbered row directly along the new bends.
 for (let n = 0; n < 35; n++) {

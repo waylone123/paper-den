@@ -13,6 +13,7 @@ const wings = [
   ["私人阅读舱", 8, "Retreat"],
   ["天空列车站", 3, "Transit"],
   ["镜面长廊", 7, "Mirrors"],
+  ["潮汐书庭", 0, "Tide"],
 ];
 const angle = (i) => pi + (((i === 9 ? 3 : i) - 1) * pi) / 4;
 // A shared centreline keeps labels, collision samples and flights on the same winding path.
@@ -38,18 +39,23 @@ const clamp = (x, l, h) => Math.max(l, Math.min(h, x));
 function wing(x, z) {
   return 1 + ((Math.round(((atan2(x, -z) - pi) * 4) / pi) + 8) % 8);
 }
+const gate = [-9, 254.24];
 function level(x, z) {
+  if (z >= 254 && z < 274.4 && abs(x + 9) < 3)
+    return clamp((274.37 - z) * 0.398, 0, 7.34);
   const i = wing(x, z);
   return wings[i][1] * clamp((local(i, x, z)[1] - 29) / 35, 0, 1);
 }
 const stop = (i) =>
-  i === 0
-    ? [-2.9, 19.4]
-    : point(
-        i,
-        i === 8 ? -6 : 0,
-        i === 9 ? 46.5 : i === 1 ? 64.5 : i === 8 ? 69 : 72,
-      );
+  i === 10
+    ? [0, 320]
+    : i === 0
+      ? [-2.9, 19.4]
+      : point(
+          i,
+          i === 8 ? -6 : 0,
+          i === 9 ? 46.5 : i === 1 ? 64.5 : i === 8 ? 69 : 72,
+        );
 function rowDepth(row) {
   return row <= 7 ? 67 + (row - 1) * 3.1 : 90 + (row - 8) * 4;
 }
@@ -68,6 +74,18 @@ function walkable(x, z, pad = 0) {
   const r = hypot(x, z),
     i = wing(x, z),
     [u, d] = local(i, x, z);
+  if (z > 203) {
+    if (z > 366 - pad || abs(x) > Math.min(47, 10 + (z - 203) * 1.32) - pad)
+      return false;
+    if (hypot(x - 28, z - 278) < 8.6 + pad) return false;
+    if (x < -30 + pad && z < 308 + pad) return false;
+    if (z < 204.2 + pad && abs(x) > 2.63 - pad) return false;
+    if (z > 252.85 - pad && z < 274.36 + pad && abs(x + 9) < 3.42 + pad) {
+      if (z < 254.09 + pad || abs(x + 9) > 1.76 - pad) return false;
+    }
+    if (hypot(x - 12.7, z - 244.15) < 2.95 + pad) return false;
+    return true;
+  }
   if (r < 7.4 + pad) return false;
   if (
     r > 25.1 - pad &&
@@ -101,14 +119,14 @@ function clear(a, b, pad = 0) {
 // Cache navigation samples after all shelf and furniture footprints are registered.
 function navigatorGrid() {
   const size = 369,
-    count = size * 595,
+    count = size * 921,
     nodes = [],
     valid = new Uint8Array(count);
   const index = ([x, z]) =>
     Math.round((x + 92) * 2) + size * Math.round((z + 92) * 2);
   for (let k = 0; k < count; k++) {
     const p = [(k % size) / 2 - 92, Math.floor(k / size) / 2 - 92];
-    if (p[1] > 91 && abs(p[0]) > 20) continue;
+    if (p[1] > 91 && abs(p[0]) > (p[1] > 203 ? 48 : 20)) continue;
     nodes[k] = p;
     valid[k] = +walkable(...p, 0.09);
   }
@@ -226,6 +244,27 @@ for (let n = 0; n < 14; n++) {
 obstacle(8, 0, 78, 36, 3.72);
 
 function tour(route, pos, i, target) {
+  if (target === gate) {
+    if (abs(pos[0] + 9) < 1.78 && pos[1] > 254 && pos[1] <= 275)
+      return [pos, target];
+    const lead = route(pos, [-9, 278]);
+    return lead.length ? [...lead, target] : [];
+  }
+  if (pos[1] > 204 && i >= 0 && target[1] <= 204) {
+    const landing = [0, 204];
+    const approach = route(pos, landing);
+    return approach.length
+      ? [...approach.slice(0, -1), ...tour(route, landing, i, target)]
+      : [];
+  }
+  if (target[1] > 204 && i >= 0 && pos[1] <= 204) {
+    const landing = [0, 204];
+    const approach = route(landing, target);
+    return approach.length
+      ? [...tour(route, pos, i, landing).slice(0, -1), ...approach]
+      : [];
+  }
+  if (i >= 0 && target[1] > 204 && pos[1] > 204) return route(pos, target);
   // Follow the inside of the winding gallery rather than cutting across its bends.
   const inStacks = (p) => wing(...p) === 1 && p[1] > 64;
   if (i >= 0 && (inStacks(pos) || inStacks(target))) {

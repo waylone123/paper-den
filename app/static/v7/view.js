@@ -27,9 +27,9 @@
   const keys = new Set(),
     project = new T.Vector3(),
     ray = new T.Raycaster();
-  let pos = stop(0),
-    yaw = 0.22,
-    pitch = 0.235,
+  let pos = stop(10),
+    yaw = 0,
+    pitch = 0.11,
     lift = 0,
     trip = null,
     drag = null,
@@ -43,7 +43,13 @@
   const buttons = [],
     label = $("#location span");
   const instructions = () =>
-    coarse ? "摇杆移动 · 滑动转向" : "WASD 移动　·　拖动转向　·　点击前往";
+    pos[1] > 276
+      ? coarse
+        ? "点天空门进入大厅"
+        : "WASD 移动　·　拖动转向　·　点击天空门进入大厅"
+      : coarse
+        ? "摇杆移动 · 滑动转向"
+        : "WASD 移动　·　拖动转向　·　点击前往";
   function showMenu(state) {
     nav.hidden = !state;
     menu.setAttribute("aria-expanded", String(state));
@@ -102,7 +108,16 @@
     camera.updateMatrixWorld();
     const radius = hypot(...pos),
       section = wing(...pos);
-    place = radius < 29 ? 0 : section === 3 && radius < 62 ? 9 : section;
+    const previousPlace = place;
+    place =
+      pos[1] > 204
+        ? 10
+        : radius < 29
+          ? 0
+          : section === 3 && radius < 62
+            ? 9
+            : section;
+    if (previousPlace !== place && !trip) hint.textContent = instructions();
     let name = wings[place][0];
     if (place === 1 && radius >= 63) {
       const n = clamp(
@@ -131,6 +146,9 @@
       scene.backgroundIntensity *=
         1 - strength * (section === 2 ? 0.58 : 0.985);
     }
+    const shore = clamp((pos[1] - 180) / 65, 0, 1);
+    scene.fog.color.lerp(new T.Color(0xe0f5f6), shore);
+    scene.fog.density += shore * (0.0125 - scene.fog.density);
     for (let i = 1; i <= 8; i++)
       groups[i].visible =
         radius < 37 || i === section || dist(pos, stop(i)) < 74;
@@ -139,6 +157,7 @@
       b.hidden = true;
       if (trip || !nav.hidden || pins.classList.contains("quiet")) continue;
       let target = stop(i);
+      if (i === 10) continue;
       if (i === 0 && radius < 30) continue;
       if (i === 9 && (section !== 3 || radius < 28)) continue;
       if (radius < 29 && i !== 9) target = point(i, 0, 26);
@@ -187,15 +206,17 @@
   function arrive() {
     const { i, path, endYaw, endPitch, waypoint } = trip;
     pos = path.at(path.length);
+    if (trip.portal) pos = stop(0);
     lift = 0;
     yaw = endYaw;
     pitch = endPitch;
     cancel();
-    if (i > 0 && i !== 9 && !waypoint) panel(i);
+    if (i > 0 && i < 9 && !waypoint) panel(i);
   }
   skip.onclick = arrive;
   function go(i, target = stop(i), waypoint = "") {
     showMenu(false);
+    if (i === 0 && pos[1] > 204) target = gate;
     if (
       i === 0 &&
       dist(pos, target) < 0.05 &&
@@ -205,7 +226,7 @@
       cancel();
       return;
     }
-    if (!waypoint && i > 0 && dist(pos, target) < 0.25) {
+    if (!waypoint && i > 0 && i < 9 && dist(pos, target) < 0.25) {
       cancel();
       panel(i);
       return;
@@ -217,21 +238,26 @@
     }
     const path = smoothRoute(raw);
     const endYaw =
-      i === 1
-        ? -pi - Math.atan((bend(target[1] + 5) - bend(target[1])) / 5)
-        : i === 0
-          ? 0.22
-          : i < 0
-            ? yaw
-            : -angle(i) - (i === 8 ? 0.91 : 0);
+      i === 10
+        ? 0
+        : i === 1
+          ? -pi - Math.atan((bend(target[1] + 5) - bend(target[1])) / 5)
+          : i === 0
+            ? 0.22
+            : i < 0
+              ? yaw
+              : -angle(i) - (i === 8 ? 0.91 : 0);
     const endPitch =
       i < 0
         ? pitch
-        : [0.235, 0.275, 0.05, -0.07, 0.18, 0.71, 0.48, -0.1, 0.02, 0.33][i];
+        : [0.235, 0.275, 0.05, -0.07, 0.18, 0.71, 0.48, -0.1, 0.02, 0.33, 0.11][
+            i
+          ];
     trip = {
       i,
       path,
       waypoint,
+      portal: target === gate,
       elapsed: 0,
       startYaw: yaw,
       startPitch: pitch,
@@ -277,9 +303,9 @@
     const direction = atan2(behind[0] - ahead[0], behind[1] - ahead[1]);
     const r = hypot(...pos),
       a = clamp((r - 31) / 34, 0, 1);
-    const height = [0.35, 0.55, 0.22, 1.25, 1.6, 1.65, 1.7, 0.47, 0.38, 0.31][
-      f.i
-    ];
+    const height = [
+      0.35, 0.55, 0.22, 1.25, 1.6, 1.65, 1.7, 0.47, 0.38, 0.31, 0.55,
+    ][f.i];
     lift =
       (f.i === 5
         ? 6.8 * Math.sin(pi * clamp((d - f.path.length + 22) / 22, 0, 1)) ** 2
@@ -307,7 +333,7 @@
     const look =
       slope +
       0.06 +
-      a * [0, 0.16, -0.08, 0.14, 0.05, 0.52, 0.39, -0.07, 0, 0.17][f.i];
+      a * [0, 0.16, -0.08, 0.14, 0.05, 0.52, 0.39, -0.07, 0, 0.17, 0.04][f.i];
 
     // Limit angular velocity even when departing with the destination behind us.
     const enter = ease(clamp(f.elapsed / 0.52, 0, 1));
@@ -352,6 +378,14 @@
       if (dx && clear(pos, [pos[0] + dx, pos[1]])) pos[0] += dx;
       if (dz && clear(pos, [pos[0], pos[1] + dz])) pos[1] += dz;
     }
+    if (
+      !trip &&
+      abs(pos[0] + 9) < 1.76 &&
+      pos[1] >= 254.08 &&
+      pos[1] < 255.25 &&
+      cos(yaw) > 0.4
+    )
+      go(0);
     update();
     const busy =
       trip || keys.size || sx || sy || drag || (lift > 0.005 && !dialog.open);
@@ -361,7 +395,7 @@
       lastYaw !== yaw ||
       lastPitch !== pitch;
     const mirror =
-      hypot(...pos) < 32 &&
+      (hypot(...pos) < 32 || pos[1] > 175) &&
       (!previousMirror ||
         (changed && (!busy || now - refresh > (coarse ? 80 : 40))) ||
         now - refresh > 650);
@@ -377,7 +411,7 @@
     else if (
       !reduced.matches &&
       !dialog.open &&
-      [0, 1, 2, 4, 7].includes(place)
+      [0, 1, 2, 4, 7, 10].includes(place)
     )
       idleTimer = setTimeout(animate, coarse ? 72 : 46);
   }
@@ -430,6 +464,10 @@
     animate();
   };
   onkeyup = (e) => keys.delete(e.code);
+  // Keep camera swipes from suppressing the next tap on a navigation control.
+  canvas.addEventListener("touchstart", (event) => event.preventDefault(), {
+    passive: false,
+  });
   canvas.onpointerdown = (e) => {
     if (!nav.hidden) {
       showMenu(false);
@@ -475,6 +513,14 @@
       camera,
     );
     const p = new T.Vector3();
+    if (place === 10 && ray.ray.direction.z < 0 && pos[1] > 259) {
+      const atDoor = (254 - pos[1]) / ray.ray.direction.z;
+      ray.ray.at(atDoor, p);
+      if (abs(p.x + 9) < 3.6 && p.y >= 5 && p.y < 16) {
+        go(0);
+        return;
+      }
+    }
     // A tap on an authored furnishing or shelf takes priority over the floor behind it.
     const hits = ray.intersectObjects(
       scene.children.filter((o) => o.visible),
@@ -489,6 +535,14 @@
     if (object) {
       const { x, z } = object.point,
         r = hypot(x, z);
+      if (place === 10 && abs(x + 9) < 4.1 && z > 252 && z < 275) {
+        go(0);
+        return;
+      }
+      if (place === 10 && object.distance < 160 && z > 199 && x < -30) {
+        go(1);
+        return;
+      }
       if (place === 1 && pos[1] > 62 && z > 62 && object.distance < 12) {
         panel(1);
         return;
@@ -517,7 +571,8 @@
         if (p.y < level(p.x, p.z) - 0.25) break;
       }
     }
-    if (place && hypot(...pos) > 63) go(place);
+    if (place === 10) hint.textContent = "点击天空门进入大厅，或点水面行走";
+    else if (place && hypot(...pos) > 63) go(place);
     else hint.textContent = "点击区域标记或可通行的地面";
   };
   stick.onpointerdown = (e) => {

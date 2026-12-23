@@ -38,7 +38,7 @@ async function world(T, files, renderer) {
   scene.environment = scene.background = sky;
   scene.backgroundIntensity = 1.37;
   scene.fog = new T.FogExp2(0xd6f5ff, 0.01);
-  const sun = new T.DirectionalLight(0xfff4d4, 2.36);
+  const sun = new T.DirectionalLight(0xfff4d4, 2.08);
   sun.position.set(38, 55, -21);
   sun.target.position.set(0, 0, -5);
   scene.add(sun, sun.target, new T.HemisphereLight(0xe8faff, 0x9bd5ff, 1.18));
@@ -369,7 +369,7 @@ async function world(T, files, renderer) {
             "hsl(" +
               hue +
               ", " +
-              (25 + rand() * 36) +
+              (18 + rand() * 29) +
               "%, " +
               (l + diff) +
               "%)",
@@ -1570,18 +1570,9 @@ async function world(T, files, renderer) {
     threshold(1, x, y, z, 2.3, 0.25);
   for (let n = 0; n < 35; n++)
     box(1, silver, 0, 0.014, -66 - n * 4, 4.6, 0.012, 0.025);
-  box(1, crystal, 0, 0.58, -203.75, 23.8, 1.2, 0.11);
-  box(1, silver, 0, 1.18, -203.75, 23.8, 0.1, 0.11);
-  const orb = standard(0x69dffc, 0.13, 0.39, {
-    transparent: true,
-    opacity: 0.68,
-    envMapIntensity: 1.8,
-  });
-  ball(1, orb, 0, 5, -209, 3.2, 3.2, 3.2);
-  for (let n = 0; n < 3; n++) {
-    const o = ring(1, n === 1 ? gold : lit, 0, 5, -209, 4 + n * 0.66, 0.049);
-    o.rotation.x = n * 0.73 + 0.31;
-    o.rotation.y = n * 0.63;
+  for (const side of [-1, 1]) {
+    box(1, crystal, side * 7.45, 0.58, -203.75, 8.8, 1.2, 0.11);
+    box(1, silver, side * 7.45, 1.18, -203.75, 8.8, 0.1, 0.11);
   }
   // The lanterns and the pale, curved pages descend around the tree in a loose spiral.
   const pageGeo = new T.PlaneGeometry(1, 1, 12, 4);
@@ -1603,7 +1594,7 @@ async function world(T, files, renderer) {
     transformed.z+=.12*abs(position.x)*sin(phase*1.8);
   `,
   );
-  for (let j = 0; j < 48; j++) {
+  for (let j = 0; j < 19; j++) {
     const a = j * 0.2 + 0.11 * rand(),
       r = 8.8 + rand() * 1.8,
       y = 3.5 + j * 0.28;
@@ -1756,30 +1747,317 @@ async function world(T, files, renderer) {
     #include <opaque_fragment>`,
       );
   };
+  // The tide court is grouped separately from the dense interior. Both use the same floor plane.
+  const interior = new T.Group();
+  for (const o of [...scene.children])
+    if (!o.isLight && o !== sun.target && o !== groups[1]) interior.add(o);
+  scene.add(interior);
+  const tides = new T.Group();
+  scene.add(tides);
+  function sculpt(g, m, x, y, z) {
+    const o = new T.Mesh(g, m);
+    o.position.set(x, y, z);
+    tides.add(o);
+    return o;
+  }
+  const horizon = new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    transparent: true,
+    uniforms: { clouds: { value: display }, weight: { value: 1 } },
+    vertexShader: `varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `
+    varying vec3 d;uniform sampler2D clouds;uniform float weight;
+    void main(){
+      vec3 v=normalize(d);
+      float h=max(0.,v.y);
+      vec2 uv=vec2(.52+atan(v.x,-v.z)*.15915, .07+.85*asin(h)*.63662);
+      vec3 sky=texture2D(clouds,uv).rgb;
+      vec3 blue=mix(vec3(.18,.66,.88),vec3(.038,.235,.59),smoothstep(.0,.75,h));
+      float cloud=smoothstep(.18,.83,sky.r);
+      vec3 col=mix(blue,vec3(1.,1.,.97),cloud*.88);
+      vec3 axis=normalize(vec3(.41,.375,-1.));
+      float r=length(v-axis)/.235;
+      if(r<1.){
+        vec3 n=normalize((v-axis)/.235-axis*sqrt(max(0.,1.-r*r)));
+        float light=smoothstep(-.35,.9,dot(n,normalize(vec3(-.85,.56,.09))));
+        float detail=texture2D(clouds,vec2(.53,.62)+n.xy*.19).r;
+        vec3 moon=mix(col*.78+vec3(.03,.11,.19),vec3(1.,1.,.94),light);
+        moon+=.12*(detail-.31);
+        moon+=vec3(.36)*pow(r,8.)+sky*.052;
+        col=mix(col,moon,(.77-cloud*.66)*smoothstep(.0,.02,1.-r));
+      }
+      col+=vec3(.18,.23,.25)*exp(-abs(r-1.)*29.);
+      float glare=max(0.,dot(v,normalize(vec3(-.53,.36,-1.))));
+      col+=vec3(1.,.9,.63)*(.26*pow(glare,8.)+.9*pow(glare,190.));
+      col=mix(vec3(.82,.94,.94),col,smoothstep(0.,.23,h));
+      gl_FragColor=vec4(col,weight);
+      #include <colorspace_fragment>
+    }`,
+  });
+  const dome = sculpt(new T.SphereGeometry(284, 48, 28), horizon, 0, 0, 0);
+  dome.renderOrder = -10;
+  dome.raycast = () => {};
+  const stone = standard(0xdbe9df, 0.35, 0.06),
+    lip = standard(0xc8ebec, 0.18, 0.27);
+  const tideParts = new Map();
+  function element(g, m, x, y, z, w, h, d, rot = 0) {
+    const key = g.id + "_" + m.id;
+    if (!tideParts.has(key)) tideParts.set(key, { g, m, items: [] });
+    tideParts
+      .get(key)
+      .items.push(
+        new T.Matrix4().compose(
+          V(x, y, z),
+          new T.Quaternion().setFromAxisAngle(V(0, 1, 0), rot),
+          V(w, h, d),
+        ),
+      );
+  }
+  const slab = (m, ...args) => element(cube, m, ...args);
+  // Monumental extruded arches with rounded reveals. Each reflection completes a circle.
+  function opening(x, z, r, sill, width, depth, rot) {
+    const shape = new T.Shape();
+    shape.moveTo(-r - width, -0.06);
+    shape.lineTo(-r - width, sill);
+    shape.absarc(0, sill, r + width, pi, 0, true);
+    shape.lineTo(r + width, -0.06);
+    shape.lineTo(r, -0.06);
+    shape.lineTo(r, sill);
+    shape.absarc(0, sill, r, 0, pi, false);
+    shape.lineTo(-r, -0.06);
+    shape.closePath();
+    const g = new T.ExtrudeGeometry(shape, {
+      depth,
+      bevelEnabled: true,
+      bevelSegments: 4,
+      bevelSize: 0.1,
+      bevelThickness: 0.12,
+      curveSegments: 60,
+    });
+    g.translate(0, 0, -depth / 2);
+    const arch = sculpt(g, stone, x, 0, z);
+    arch.rotation.y = rot;
+    const edge = sculpt(
+      new T.TorusGeometry(r + 0.15, 0.045, 8, 96, pi),
+      lip,
+      x + sin(rot) * (depth * 0.5 + 0.12),
+      sill,
+      z + cos(rot) * (depth * 0.5 + 0.12),
+    );
+    edge.rotation.y = rot;
+  }
+  opening(-10, 249, 22, 3.6, 2.4, 4.7, 0.21);
+  for (let j = 0; j < 7; j++)
+    opening(-44 - j * 5, 299 - j * 16, 7.5, 14 - j * 1.1, 1.25, 4, 1.26);
+  for (let j = 0; j < 4; j++)
+    opening(56 + j * 7, 257 - j * 24, 11, 4, 1.4, 3, -1.15);
+  // A half-submerged stair ends at a doorway through which only sky is visible.
+  for (let i = 0; i < 42; i++) {
+    slab(stone, -9, 0.175 * i + 0.045, 274 - i * 0.44, 6, 0.165, 0.45);
+    slab(teal, -9, 0.175 * i + 0.108, 274.227 - i * 0.44, 6.01, 0.041, 0.025);
+  }
+  slab(stone, -9, 7.2, 254.6, 6, 0.28, 3);
+  const frame = new T.Shape();
+  frame.moveTo(-2.15, 0);
+  frame.lineTo(-2.15, 5.7);
+  frame.absarc(0, 5.7, 2.15, pi, 0, true);
+  frame.lineTo(2.15, 0);
+  frame.closePath();
+  const windowGeo = new T.ShapeGeometry(frame, 40);
+  const coords = windowGeo.attributes.uv;
+  for (let k = 0; k < coords.count; k++)
+    coords.setXY(
+      k,
+      0.37 + coords.getX(k) * 0.034,
+      0.22 + coords.getY(k) * 0.082,
+    );
+  const gateway = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    uniforms: {
+      cloud: { value: display },
+      interiorView: { value: null },
+      opening: { value: 0 },
+    },
+    vertexShader: `varying vec2 st; varying vec4 clip; void main(){st=uv;clip=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clip;}`,
+    fragmentShader: `uniform sampler2D cloud,interiorView;uniform float opening;varying vec2 st; varying vec4 clip;
+    void main(){
+      vec3 daylight=texture2D(cloud,st).rgb;
+      vec3 glimpse=texture2D(interiorView,.5+.5*clip.xy/clip.w).rgb;
+      gl_FragColor=vec4(mix(daylight,glimpse,opening),1.);
+      #include <colorspace_fragment>
+    }`,
+  });
+  sculpt(windowGeo, gateway, -9, 7.33, 254);
+  let glimpse, gateAspect;
+  function captureGate(camera) {
+    if (glimpse && camera.aspect === gateAspect) return;
+    gateAspect = camera.aspect;
+    if (glimpse) glimpse.dispose();
+    const w = small ? 480 : 960;
+    glimpse = new T.WebGLRenderTarget(
+      w,
+      Math.min(1200, Math.round(w / gateAspect)),
+    );
+    const inside = camera.clone();
+    const home = stop(0);
+    inside.position.set(home[0], 1.68, home[1]);
+    inside.rotation.set(0.235, 0.22, 0, "YXZ");
+    const active = renderer.getRenderTarget(),
+      density = scene.fog.density;
+    const visibility = groups.map((g) => g.visible);
+    scene.fog.density = 0.0165;
+    for (const g of groups) g.visible = true;
+    tides.visible = false;
+    interior.visible = true;
+    sun.shadow.needsUpdate = true;
+    reflect(inside);
+    renderer.setRenderTarget(glimpse);
+    renderer.render(scene, inside);
+    renderer.setRenderTarget(active);
+    groups.forEach((g, i) => (g.visible = visibility[i]));
+    scene.fog.density = density;
+    gateway.uniforms.interiorView.value = glimpse.texture;
+  }
+  for (const s of [-1, 1])
+    slab(stone, -9 + s * 2.28, 10.18, 254, 0.38, 5.7, 1.25);
+  sculpt(new T.TorusGeometry(2.28, 0.19, 12, 64, pi), stone, -9, 13.03, 254);
+  // Unfinished causeway across the floodplain. Gaps expose the reflected sky.
+  for (let j = 0; j < 49; j++) {
+    const z = 326 - 2.54 * j,
+      x = 3.2 * sin((320 - z) * 0.074);
+    slab(lip, x, 0.005, z, 3.1, 0.06, 2.34, -0.23 * cos((320 - z) * 0.074));
+  }
+  for (let n = 0; n < 15; n++) {
+    const z = 305 - 6.4 * n,
+      x = -36 - 6 * sin(n * 0.52);
+    const levels = 2 + Math.round(2.3 + 2.2 * cos(n * 0.65));
+    for (let k = 0; k < levels; k++) {
+      slab(bindings[(k + n) % 5], x, 1.78 + 3.6 * k, z, 6.34, 3.55, 1.1, 1.37);
+      slab(stone, x, 3.57 + 3.6 * k, z, 6.39, 0.125, 1.54, 1.37);
+    }
+  }
+  // One island gives the otherwise unbounded space a familiar scale.
+  const green = standard(0x82ba42, 0.85, 0.03);
+  element(sphere, green, 28, -0.42, 278, 8.3, 1.58, 7.9);
+  for (let j = 0; j < 1200; j++) {
+    const a = rand() * tau,
+      r = Math.sqrt(rand()) * 7.8;
+    const y = -0.42 + 1.58 * Math.sqrt(1 - (r / 8.2) ** 2);
+    slab(
+      green,
+      28 + r * cos(a),
+      y,
+      278 + r * sin(a),
+      0.032,
+      0.22 + rand() * 0.38,
+      0.026,
+      a,
+    );
+  }
+  for (const { i, g, m, list } of batches.values()) {
+    if (i !== 0 || (m !== foliage && m !== bark)) continue;
+    const tree = new T.Matrix4()
+      .makeScale(0.67, 0.67, 0.67)
+      .setPosition(28, 1.1, 278);
+    for (const mat of list) {
+      if (hypot(mat.elements[12], mat.elements[14]) > 12) continue;
+      const key = "island" + m.id;
+      if (!tideParts.has(key)) tideParts.set(key, { g, m, items: [] });
+      tideParts.get(key).items.push(tree.clone().multiply(mat));
+    }
+  }
+  for (const { g, m, items } of tideParts.values()) {
+    const o = new T.InstancedMesh(g, m, items.length);
+    items.forEach((item, n) => o.setMatrixAt(n, item));
+    tides.add(o);
+  }
+  const waterPlane = sculpt(
+    new T.PlaneGeometry(450, 310),
+    new T.ShaderMaterial({
+      uniforms: {
+        uTime: seconds,
+        reflection: { value: target.texture },
+        projector: { value: transform },
+      },
+      vertexShader: `varying vec3 wp;varying vec4 reflected;uniform mat4 projector;
+      void main(){vec4 p=modelMatrix*vec4(position,1.);wp=p.xyz;reflected=projector*p;gl_Position=projectionMatrix*viewMatrix*p;}`,
+      fragmentShader: `
+    varying vec3 wp;varying vec4 reflected;uniform float uTime;uniform sampler2D reflection;
+    void main(){
+      vec2 p=wp.xz;float t=uTime*.53;
+      vec3 eye=cameraPosition-wp;float dist=length(eye);
+      float fr=pow(1.-max(0.,normalize(eye).y),3.);
+      vec2 uv=reflected.xy/reflected.w*.5+.5;
+      vec2 q=p+vec2(.34*sin(p.y*.77+t),.18*sin(p.x*1.71-t)+.1*sin(p.y*3.2+p.x*.64+t));
+      float wave=.74*sin(8.4*q.y+q.x*.7+t)+.45*sin(15.*q.y+3.1*q.x-t)+.36*sin(31.*q.y+4.*sin(1.7*q.x-t));
+      wave+=.48*cos(dot(q,vec2(8.3,17.4))+t)*sin(dot(q,vec2(-1.5,6.1))-t);
+      wave*=1.-smoothstep(16.,105.,dist);
+      uv.y+=wave*.0022/(1.+.018*dist);
+      uv.x+=sin(p.y*3.8+sin(p.x+t))*.0014;
+      vec3 mirror=texture2D(reflection,clamp(uv,.001,.999),.45).rgb;
+      vec3 basin=mix(vec3(.08,.50,.54),vec3(.58,.93,.93),.55+.29*sin(p.x*.36+p.y*.25));
+      vec3 col=mix(basin,mirror,.39+.51*fr);
+      col+=.042*wave*(1.-fr)+.022*pow(max(0.,wave),3.);
+      float glints=pow(max(0.,dot(normalize(eye),normalize(vec3(.53,.065,1.)))),100.);
+      col+=glints*vec3(1.,.95,.8)*(.14+.94*smoothstep(.55,1.4,wave));
+      col*=.57+.43*smoothstep(1.45,2.17,abs(p.x-3.2*sin((320.-p.y)*.074))+smoothstep(326.,328.,p.y)*3.+smoothstep(0.,1.,204.-p.y)*3.);
+      col*=.67+.33*smoothstep(6.,12.,length(p-vec2(28.,278.)));
+      col=mix(col,vec3(.8,.94,.94),smoothstep(90.,165.,dist));
+      gl_FragColor=vec4(col,1.);
+      #include <colorspace_fragment>
+    }`,
+    }),
+    0,
+    -0.025,
+    354,
+  );
+  waterPlane.rotation.x = -pi / 2;
   const direction = new T.Vector3();
   const camera = new T.PerspectiveCamera(66, 1, 0.08, 360);
   camera.rotation.order = "YXZ";
+  function reflect(camera) {
+    camera.getWorldDirection(direction);
+    direction.y *= -1;
+    mirror.position.copy(camera.position);
+    mirror.position.y *= -1;
+    mirror.lookAt(direction.add(mirror.position));
+    mirror.projectionMatrix.copy(camera.projectionMatrix);
+    mirror.updateMatrixWorld();
+    transform.multiplyMatrices(
+      mirror.projectionMatrix,
+      mirror.matrixWorldInverse,
+    );
+    floor.visible = false;
+    waterPlane.visible = false;
+    dome.position.copy(mirror.position);
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    renderer.render(scene, mirror);
+    renderer.setRenderTarget(previous);
+    floor.visible = true;
+    waterPlane.visible = true;
+    dome.position.copy(camera.position);
+  }
   function draw(refresh, time) {
     seconds.value = time;
-    if (refresh) {
-      camera.getWorldDirection(direction);
-      direction.y *= -1;
-      mirror.position.copy(camera.position);
-      mirror.position.y *= -1;
-      mirror.lookAt(direction.add(mirror.position));
-      mirror.projectionMatrix.copy(camera.projectionMatrix);
-      mirror.updateMatrixWorld();
-      transform.multiplyMatrices(
-        mirror.projectionMatrix,
-        mirror.matrixWorldInverse,
-      );
-      floor.visible = false;
-      const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(target);
-      renderer.render(scene, mirror);
-      renderer.setRenderTarget(previous);
-      floor.visible = true;
-    }
+    const z = camera.position.z;
+    const approaching =
+      z > 254 && z < 274 && Math.abs(camera.position.x + 9) < 3;
+    if (approaching && !glimpse) refresh = true;
+    if (approaching) captureGate(camera);
+    gateway.uniforms.opening.value = approaching
+      ? 1 - T.MathUtils.smoothstep(z, 255, 264)
+      : 0;
+    if (!interior.visible && z < 196) sun.shadow.needsUpdate = true;
+    tides.visible = z > 170;
+    interior.visible = z < 196;
+    dome.visible = z > 175;
+    horizon.uniforms.weight.value = T.MathUtils.smoothstep(z, 175, 211);
+    dome.position.copy(camera.position);
+    groups[1].visible = groups[1].visible && z < 358;
+
+    if (refresh) reflect(camera);
     renderer.render(scene, camera);
   }
   return { camera, scene, draw, groups };
