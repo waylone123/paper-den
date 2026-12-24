@@ -408,9 +408,9 @@
     const top = mob ? $("#hero-chips").getBoundingClientRect().bottom + 12 : 0;
     const bottom = mob ? $("#layout-switch").getBoundingClientRect().top - 12 : H;
     const space = Math.max(120, bottom - top);
-    const cx = W / 2, cy = mob ? (top + bottom) / 2 : H * .51;
-    const rx = W * .39;
-    const ry = mob ? space * .258 : Math.max(80, H * .5 - E.BH * .48 - 94);
+    const cx = W / 2, cy = mob ? (top + bottom) / 2 : H * .53;
+    const rx = mob ? W * .39 : W * .42;
+    const ry = mob ? space * .258 : H * .43;
     const N = 720, pts = [];
     let len = 0;
     for (let i = 0; i <= N; i++) {
@@ -418,12 +418,7 @@
       const c = Math.cos(th), s = Math.sin(th);
       const x = cx + rx * Math.sign(c) * Math.sqrt(Math.abs(c));
       const y = cy + ry * Math.sign(s) * Math.sqrt(Math.abs(s));
-      if (i > 0) {
-        const p = pts[i - 1];
-        // Shorten the invisible section behind the heading so more titles stay in view.
-        const behind = !mob && y < cy && Math.abs(x - cx) < W * .27;
-        len += Math.hypot(x - p.x, y - p.y) * (behind ? .27 : 1);
-      }
+      if (i > 0) { const p = pts[i - 1]; len += Math.hypot(x - p.x, y - p.y); }
       pts.push({ x, y, len });
     }
     ringPts = { pts, total: len, scale: Math.min(.76, space * .40 / E.BH) };
@@ -518,38 +513,35 @@
         const cellW = Math.min(248, (W - 60) / cols);
         const rows = Math.ceil(n / cols);
         const col = pos % cols, row = Math.floor(pos / cols);
-        const count = Math.min(cols, n - row * cols);
+        const count = W > 980 ? cols : Math.min(cols, n - row * cols);
         const gap = W <= 760 ? 16 : 24;
         const top = W <= 760 ? 176 : 202, bottom = H - (W <= 980 ? 125 : 88);
         const room = Math.max(100, bottom - top - gap * (rows - 1));
         const scale = Math.min(.8, H * .2 / BH, cellW * .86 / BW, room / (rows * BH));
         tgt.x = W / 2 + (col - (count - 1) / 2) * cellW;
-        tgt.y = (top + bottom) / 2 + (row - (rows - 1) / 2) * (BH * scale + gap);
+        tgt.y = (W > 980 ? H * .62 : (top + bottom) / 2) + (row - (rows - 1) / 2) * (BH * scale + gap);
         tgt.z = 0; tgt.s = scale; tgt.rx = (ptr.y / H - .5) * -6; tgt.ry = (ptr.x / W - .5) * 10;
         tgt.rz = (vol.tilt + E.jitter[i]) * .12 + (reduced ? 0 : Math.sin(tsec * .5 + i) * .8);
-        if (E.hover === i && !E.drag) { tgt.s *= 1.06; tgt.z = 45; tgt.open = reduced ? 0 : .15; tgt.y -= 4; }
+        if (E.hover === i && !E.drag) { tgt.s *= 1.06; tgt.z = 45; tgt.open = reduced ? 0 : .04; tgt.y -= 4; }
         if (E.layoutKick && now - E.layoutKick < 600) { /* small spring kick handled by velocity */ }
         b.t = tgt; continue;
       }
       // Orbit
-      const frac = n < 4 && W > 980 ? .25 + (pos - (n - 1) / 2) * .16 : (E.phase + pos / n) % 1;
+      const frac = (E.phase + pos / n) % 1;
       const pt = ringPoint(frac, W, H);
       let x = pt.x, y = pt.y;
-      // Give the search and title space as volumes travel along the back of the orbit.
-      const mobile = W <= 980;
-      const upper = clamp((H * .48 - y) / (H * .14), 0, 1);
-      const gap = smooth((W * .32 - Math.abs(x - W / 2)) / (W * .064));
-      const s = mobile ? ringPts.scale : Math.min(.81, H * .22 / BH) * (1 - gap * upper);
-      if (ptr.inside && !reduced) {
-        x += (ptr.x / W - .5) * -18 * b.depth;
-        y += (ptr.y / H - .5) * -16 * b.depth;
-      }
+      const clearZone = .27 * W;
+      const clear = W <= 980 ? 0 : smooth(1 - Math.abs(x - W / 2) / clearZone) * clamp((H * .42 - y) / (H * .2), 0, 1);
+      y -= clear * (.15 * H + .26 * BH);
+      const s = W <= 980 ? ringPts.scale : 1 - .22 * clear;
+      x += (ptr.x / W - .5) * -38 * b.depth;
+      y += (ptr.y / H - .5) * -26 * b.depth;
       if (!reduced) { y += Math.sin(tsec * .7 + i * 1.7) * 5; }
       tgt.x = x; tgt.y = y; tgt.z = 0; tgt.rx = (ptr.y / H - .5) * -16; tgt.ry = (ptr.x / W - .5) * 22;
       tgt.rz = vol.tilt + E.jitter[i] + (reduced ? 0 : Math.sin(tsec * .45 + i * 1.3) * 2.2);
       tgt.s = s; tgt.open = 0;
       if (E.hover === i && !E.drag && !ptr.overUI) {
-        tgt.z = 70; tgt.s *= 1.07; tgt.rz = (vol.tilt + E.jitter[i]) * .45; tgt.open = reduced ? 0 : .20; tgt.y -= 7; tgt.rx -= 4;
+        tgt.z = 70; tgt.s *= 1.07; tgt.rz = (vol.tilt + E.jitter[i]) * .45; tgt.open = reduced ? 0 : .06; tgt.y -= 5; tgt.rx -= 4;
       }
       if (!E.drag && !ptr.overUI) {
         const ddx = b.c.x - ptr.x, ddy = b.c.y - ptr.y, dist = Math.hypot(ddx, ddy);
@@ -583,7 +575,7 @@
         }
       }
       const off = focus ? focus.index !== i : !E.active.includes(i);
-      const farOff = (E.layout === "orbit" && E.W > 980 && !focus && c.s < .40) || (off && (Math.abs(c.x - E.W / 2) > E.W * .75 || c.y < -E.BH || c.y > E.H + E.BH));
+      const farOff = off && (Math.abs(c.x - E.W / 2) > E.W * .75 || c.y < -E.BH || c.y > E.H + E.BH);
       b.el.style.visibility = farOff ? "hidden" : "visible";
       b.el.style.pointerEvents = (focus ? focus.index === i : E.active.includes(i)) ? "auto" : "none";
       b.el.style.transform = `translate3d(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px,${c.z.toFixed(1)}px) rotateZ(${c.rz.toFixed(2)}deg) rotateX(${c.rx.toFixed(2)}deg) rotateY(${c.ry.toFixed(2)}deg) scale(${c.s.toFixed(3)})`;
@@ -595,7 +587,7 @@
         const sw = E.BW * 1.05 * c.s;
         sh.style.visibility = farOff || focus ? "hidden" : "visible";
         sh.style.transform = `translate3d(${(c.x - sw / 2).toFixed(1)}px,${(c.y + E.BH * c.s * .47 + 6).toFixed(1)}px,0) scale(${clamp(c.s, .2, 1.4).toFixed(3)})`;
-        sh.style.opacity = String(clamp(1 - c.z / 180, .25, 1) * clamp(c.s, 0, 1));
+        sh.style.opacity = String(clamp(1 - (c.z - 0) / 180, .25, 1));
       }
     }
   }
@@ -622,8 +614,6 @@
     if (center !== sh.active) { const dir = sh.T >= sh.s ? 1 : -1; sh.active = center; updateShelfCaption(dir); }
     const ptr = E.pointer;
     const tiltY = (ptr.x / W - .5) * 12, tiltX = (ptr.y / H - .5) * -8;
-    const lift = !reduced && W > 760 && !sh.dragging && ptr.inside && !ptr.overUI
-      ? 16 * Math.exp(-(((ptr.y - sh.centerY) / (sh.HS * .54)) ** 4)) : 0;
     const ring = $("#play-ring");
     if (ring) {
       const sc = smooth(Math.max(0, 1 - Math.abs(sh.T - sh.s) * 3));
@@ -635,8 +625,7 @@
       const r = wrapRel(v - sh.s, total);
       const o = smooth(Math.max(0, 1 - Math.abs(r)));
       const x = W / 2 + shelfF(r, sh.ws, sh.gap, sh.d);
-      const wave = lift * (1 - o) * Math.exp(-(((x - ptr.x) / (sh.ws * 1.7)) ** 2));
-      const y = sh.centerY - o * .025 * sh.HS - wave;
+      const y = sh.centerY - o * .025 * sh.HS;
       const z = o * .2 * sh.HS;
       const ry = -90 * o + tiltY * o, rx = tiltX * o, rz = -4.5 * o;
       const cull = Math.abs(x - W / 2) > W / 2 + sh.d * 1.55;

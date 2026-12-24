@@ -1,32 +1,24 @@
-/* Paper Den — liquid glass controls (native CSS + optional SVG refraction).
+/* Paper Den — glass controls outside the paper homepage.
    Keep control sizing, event wiring and the paper palette from v2. */
 :root {
-  --lg-clear: rgba(255, 255, 255, .16);
-  --lg-field: rgba(255, 255, 255, .38);
   --lg-edge: rgba(255, 255, 255, .76);
   --lg-rim: rgba(48, 35, 18, .20);
   --lg-shadow: rgba(25, 37, 30, .08);
   --lg-light: rgba(255, 255, 255, .33);
   --lg-light-soft: rgba(255, 255, 255, .15);
-  --lg-tint: rgba(23, 49, 132, .76);
-  --lg-lens: rgba(255, 253, 247, .72);
   --lg-spring: cubic-bezier(.22, 1.42, .48, 1);
 }
 :root[data-theme="dark"] {
-  --lg-clear: rgba(22, 29, 40, .45);
-  --lg-field: rgba(17, 23, 32, .55);
   --lg-edge: rgba(246, 240, 221, .28);
   --lg-rim: rgba(233, 231, 213, .25);
   --lg-shadow: rgba(0, 0, 0, .28);
   --lg-light: rgba(255, 255, 255, .28);
   --lg-light-soft: rgba(255, 255, 255, .08);
-  --lg-tint: rgba(43, 71, 158, .76);
-  --lg-lens: rgba(91, 105, 134, .64);
 }
 
 /* Ordinary controls all retain their original semantic colours, including
    saved, selected, disabled and compare A/B. Text, icons and focus stay sharp. */
-body.v2 button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring) {
+body.v2:where(:not(.home-visible)) button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring) {
   background-image:
     radial-gradient(ellipse at var(--lg-x, 50%) var(--lg-y, 0%), var(--lg-light) 0%, transparent 62%),
     linear-gradient(165deg, var(--lg-light-soft), transparent 48%);
@@ -35,156 +27,48 @@ body.v2 button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .sh
   transition: background-color .2s, color .2s, border-color .2s, box-shadow .25s,
     transform .3s var(--spring), scale .34s var(--lg-spring);
 }
-body.v2 :is(.box,.pill,.chip,.recent-chip,.collection-chip,.hero-search,.layout-switch,.layout-switch button) {
+body.v2:where(:not(.home-visible)) :is(.box,.pill,.chip,.recent-chip,.collection-chip) {
   border-radius: 6px;
   text-transform: none;
   letter-spacing: .01em;
 }
-body.v2 .topbar :is(.box,.pill) { font-size: 12px; min-height: 34px; }
-body.v2 .layout-switch button { font-size: 12px; }
-body.v2 .pill:hover:not(:disabled) { transform: none; }
-body.v2 .main-nav { gap: 4px; }
-body.v2 .main-nav .nav-link { margin-left: 0; border-radius: 6px; }
-body.v2 .pref-link { border-radius: 6px; }
-body.v2 .box-tabs button.box { border-radius: 0; }
-body.v2 .box-tabs button.box:first-child { border-radius: 6px 0 0 6px; }
-body.v2 .box-tabs button.box:last-child { border-radius: 0 6px 6px 0; }
-body.v2 button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring):focus-visible,
-body.v2 .layout-switch button:focus-visible {
+body.v2:where(:not(.home-visible)) .topbar :is(.box,.pill) { font-size: 12px; min-height: 34px; }
+body.v2:where(:not(.home-visible)) .pill:hover:not(:disabled) { transform: none; }
+body.v2:where(:not(.home-visible)) .main-nav { gap: 4px; }
+body.v2:where(:not(.home-visible)) .main-nav .nav-link { margin-left: 0; border-radius: 6px; }
+body.v2:where(:not(.home-visible)) .pref-link { border-radius: 6px; }
+body.v2:where(:not(.home-visible)) .box-tabs button.box { border-radius: 0; }
+body.v2:where(:not(.home-visible)) .box-tabs button.box:first-child { border-radius: 6px 0 0 6px; }
+body.v2:where(:not(.home-visible)) .box-tabs button.box:last-child { border-radius: 0 6px 6px 0; }
+body.v2:where(:not(.home-visible)) button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring):focus-visible {
   outline: 2px solid var(--cobalt);
   outline-offset: 3px;
 }
-body.v2 button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring):active:not(:disabled) {
+body.v2:where(:not(.home-visible)) button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring):active:not(:disabled) {
   scale: .96;
 }
 @media (hover: hover) and (pointer: fine) {
-  body.v2 button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring):hover:not(:disabled) {
+  body.v2:where(:not(.home-visible)) button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring):hover:not(:disabled) {
     scale: 1.015;
     box-shadow: inset 0 1px 1px var(--lg-edge), inset 0 -2px 3px var(--lg-rim),
       0 4px 12px var(--lg-shadow);
   }
-  body.v2 button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring):active:not(:disabled) {
+  body.v2:where(:not(.home-visible)) button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring):active:not(:disabled) {
     scale: .96;
   }
 }
 
-/* Reveal a little more of the existing hand-drawn video, while keeping
-   the strongest paper wash behind the headline and the search field. */
-body.home-visible .home::before {
-  background:
-    radial-gradient(ellipse at 50% 25%, rgba(255, 253, 246, .69) 0%, rgba(244, 241, 234, .38) 44%, rgba(244, 241, 234, .55) 100%),
-    linear-gradient(180deg, rgba(244, 241, 234, .22), rgba(244, 241, 234, .12) 48%, rgba(244, 241, 234, .26));
-}
-:root[data-theme="dark"] body.home-visible .home::before {
-  background:
-    radial-gradient(ellipse at 50% 25%, rgba(4, 8, 14, .72) 0%, rgba(5, 10, 17, .48) 48%, rgba(5, 10, 17, .72) 100%),
-    linear-gradient(180deg, rgba(4, 8, 14, .24), rgba(4, 8, 14, .12) 50%, rgba(5, 10, 17, .32));
-}
 
-/* Clear and tinted glass for controls that actually sit over the home scene.
-   Use CSS blur on other browsers and on browsers without SVG backdrop support. */
-body.home-visible .hero-search,
-body.home-visible .layout-switch,
-body.home-visible button:is(.nav-link, .lang-toggle, :where(#theme-toggle), .chip, .recent-chip, .shelf-arrow, .play-ring):not([data-active="true"]):not([aria-pressed="true"]) {
-  background-color: var(--lg-clear);
-  border-color: var(--lg-rim);
-  color: var(--ink);
-}
-body.home-visible .hero-search { background-color: var(--lg-field); }
-body.home-visible .hero-search,
-body.home-visible .layout-switch,
-body.home-visible button:is(.nav-link, .lang-toggle, :where(#theme-toggle), .hero-cta, .myshelf-pill, .shelf-arrow, .play-ring) {
-  -webkit-backdrop-filter: blur(6px) saturate(140%);
-  backdrop-filter: blur(6px) saturate(140%);
-}
-body.home-visible :is(.hero-search, .layout-switch) {
-  box-shadow: inset 0 1px 1px var(--lg-edge), inset 0 -2px 4px var(--lg-rim),
-    0 6px 20px var(--lg-shadow);
-}
-body.home-visible .hero-search:focus-within {
-  border-color: var(--cobalt);
-  box-shadow: inset 0 1px 1px var(--lg-edge), 0 0 0 3px var(--cobalt-soft),
-    0 6px 20px var(--lg-shadow);
-}
-body.home-visible button:is(.hero-go, .hero-cta, .myshelf-pill) {
-  background-color: var(--lg-tint);
-  color: #fff;
-  border-color: var(--lg-edge);
-}
-body.home-visible button:is(.hero-go, .hero-cta, .myshelf-pill):hover:not(:disabled) {
-  background-color: var(--cobalt-fill);
-  color: #fff;
-  border-color: var(--lg-edge);
-}
-body.home-visible button:is(.nav-link, .lang-toggle, :where(#theme-toggle), .chip, .recent-chip, .shelf-arrow, .play-ring):not([data-active="true"]):not([aria-pressed="true"]):hover:not(:disabled) {
-  background-color: var(--lg-field);
-  color: var(--ink);
-  border-color: var(--lg-edge);
-}
-
-/* This rule processes the live backdrop only; it does not filter the foreground.
-   Each optical element has a map matching its own dimensions. */
-body.v2.home-visible:not(.focus-open) [data-lg-optic] {
-  backdrop-filter: var(--lg-optic-filter);
-}
-
-/* The lens slides between the real existing tabs. The pseudo-element doesn't
-   intercept clicks or get removed by Paper Den's textContent translations. */
-.layout-switch {
-  position: relative;
-}
-.layout-switch[data-lg-lens]::before {
-  content: "";
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  width: var(--lg-lens-width);
-  transform: translateX(var(--lg-lens-x));
-  border-radius: 6px;
-  background: linear-gradient(160deg, var(--lg-light-soft), transparent 65%), var(--lg-lens);
-  border: 1px solid var(--lg-edge);
-  box-shadow: inset 0 1px 1px var(--lg-edge), inset 0 -2px 4px var(--lg-rim),
-    0 2px 7px var(--lg-shadow);
-  pointer-events: none;
-  transition: transform .48s var(--lg-spring), width .48s var(--lg-spring);
-}
-.layout-switch[data-lg-lens] button {
-  position: relative;
-  z-index: 1;
-}
-.layout-switch[data-lg-lens] button[aria-selected="true"] {
-  background: transparent;
-  color: var(--ink);
-}
 @media (max-width: 980px) {
-  body.v2 .topbar .main-nav .nav-link { min-height: 40px; font-size: 11px; }
-  body.home-visible .main-nav { background: var(--lg-field); }
-  body.home-visible .pref-link:not([data-active="true"]) {
-    background: var(--lg-field) !important;
-  }
+  body.v2:where(:not(.home-visible)) .topbar .main-nav .nav-link { min-height: 40px; font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  body.v2 button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring) {
-    scale: 1 !important;
-  }
-  body.v2.home-visible:not(.focus-open) [data-lg-optic] {
-    backdrop-filter: blur(6px) saturate(140%);
-  }
+  body.v2:where(:not(.home-visible)) button { scale: 1 !important; }
 }
 @media (forced-colors: active) {
-  body.v2 button:is(.pill, .box, .icon-btn, .circled-btn, .chip, .recent-chip, .shelf-arrow, .play-ring),
-  body.home-visible :is(.hero-search, .layout-switch),
-  body.v2.home-visible:not(.focus-open) [data-lg-optic] {
+  body.v2:where(:not(.home-visible)) button:is(.pill,.box,.icon-btn,.circled-btn,.chip,.recent-chip) {
     background-image: none;
     box-shadow: none;
     border-color: ButtonText;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .layout-switch[data-lg-lens]::before { display: none; }
-  .layout-switch[data-lg-lens] button[aria-selected="true"] {
-    background: Highlight;
-    color: HighlightText;
   }
 }
