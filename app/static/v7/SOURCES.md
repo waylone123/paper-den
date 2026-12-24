@@ -4,6 +4,10 @@ Start the Paper Den FastAPI app as described in README.md and open /v7/. Static 
 
 plan.js describes the three floors, rooms, stair flights and routes in polar coordinates. hall.js batches geometry by material, including a procedural spine atlas, acrylic partitions and glazed skylights and views using ../v5/sky.jpg and ../v5/field.jpg (see ../v5/SOURCES.md for the CC0 credits). retro.js builds the 24 room installations, floor-specific glass galleries, and low-detail bookshelf faces. tour.js handles first-person movement, destination selection and depth-based contact shadows. The motion pass computes occlusion at the native depth-buffer resolution before scaling the finished image to the display. Run node tests/hall.cjs from the repository root. The former landscape is still available via the guide.
 
+The indoor hall batches visible instances of opaque architecture. Curtains and glass stay separate for depth sorting. Each room builds its furniture on first approach. Automatic quality scales moving frames and shading samples with recent frame times and restores full detail at rest. The guide stores the quality choice locally. The /v7/?read route loads the same desk without any 3D scripts.
+
+look.js handles pointer lock, release on exit and mouse movement in previews that disallow locking. Run `node tests/look.cjs` for these input paths.
+
 ## 云穹图书馆
 
 Serve app/static over HTTP and open /v7/?tide. Run node tests/cloud-library.cjs from the repository root to verify the 110 ordered tours, the sky gate ascent, both sides of each row and the terrace return. No database, network service or login is required.

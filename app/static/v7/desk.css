@@ -114,7 +114,8 @@ body:has(#desk[open]) :is(header, footer, #stick, nav) {
 #desk .line .caption {
   margin: 0 auto 0 0;
 }
-#desk button:where(:not(.blue):not(.paper-title):not(:hover):not([aria-pressed])),
+#desk
+  button:where(:not(.blue):not(.paper-title):not(:hover):not([aria-pressed])),
 #desk a {
   color: #075e86;
   background: #ffffffc9;
@@ -290,4 +291,25 @@ body:has(#desk[open]) :is(header, footer, #stick, nav) {
   #desk .desk-body {
     min-height: 0;
   }
+}
+body.reading {
+  background: radial-gradient(
+    ellipse at 75% 15%,
+    #fafffd,
+    #d3f7fa 55%,
+    #a1cfef
+  );
+}
+body.reading > :not(dialog) {
+  display: none !important;
+}
+.reading #desk[open] {
+  inset: 0;
+  margin: auto;
+  width: min(820px, 94vw);
+  height: 90dvh;
+}
+.reading #desk::backdrop {
+  background: transparent;
+  backdrop-filter: none;
 }

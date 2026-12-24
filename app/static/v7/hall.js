@@ -206,7 +206,11 @@ function buildHall(T, renderer) {
   }
   const worldVertex = `varying vec3 p;
     void main(){
-      p=(modelMatrix*vec4(position,1.)).xyz;
+      #ifdef USE_INSTANCING
+        p=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+      #else
+        p=(modelMatrix*vec4(position,1.)).xyz;
+      #endif
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
     }`;
   const skyColor = `
@@ -634,6 +638,48 @@ function buildHall(T, renderer) {
     }
   }
   const greenery = flush();
+  // Batch opaque repeats only. Leave the glass and sheer curtains separate
+  // so Three can still depth-sort the individual panes.
+  const batchesByMesh = new Map();
+  function repeat(template, a, y) {
+    const matrix = new T.Matrix4().makeRotationY(a).setPosition(0, y, 0);
+    for (const part of template.children) {
+      if (part.material.transparent) {
+        mount(part, a, y);
+        continue;
+      }
+      if (!batchesByMesh.has(part)) {
+        const mesh = new T.InstancedMesh(
+          part.geometry,
+          part.material,
+          rooms.flat().length,
+        );
+        mesh.frustumCulled = false;
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        scene.add(mesh);
+        part.geometry.computeBoundingSphere();
+        batchesByMesh.set(part, { mesh, copies: [] });
+      }
+      const bounds = part.geometry.boundingSphere.clone().applyMatrix4(matrix);
+      batchesByMesh.get(part).copies.push({ matrix, bounds });
+    }
+  }
+  const frustum = new T.Frustum(),
+    clip = new T.Matrix4();
+  function cull(camera) {
+    frustum.setFromProjectionMatrix(
+      clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    for (const { mesh, copies } of batchesByMesh.values()) {
+      let count = 0;
+      for (const { matrix, bounds } of copies) {
+        if (frustum.intersectsSphere(bounds)) mesh.setMatrixAt(count++, matrix);
+      }
+      mesh.count = count;
+      mesh.visible = count > 0;
+      if (count) mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
   const sections = [];
   // + double stacks, < atrium opening, > room opening, o cross-gallery.
   const layouts = ["+<o>+<o<", ">+<o><+o", "o<+><o>+"];
@@ -667,12 +713,12 @@ function buildHall(T, renderer) {
       const a = i * bay,
         y = f * rise,
         k = i + f * 8;
-      mount(shell, a, y);
+      repeat(shell, a, y);
       const layout = layouts[f][i];
       const structure = new T.Group(),
         booksGroup = new T.Group();
-      mount(passage, a, y);
-      if (f === 0 || layout === "+") mount(ribbon, a, y);
+      repeat(passage, a, y);
+      if (f === 0 || layout === "+") repeat(ribbon, a, y);
       const openInside = layout === "<" || layout === "o",
         openOutside = layout === ">" || layout === "o";
       if (!openInside) {
@@ -690,9 +736,7 @@ function buildHall(T, renderer) {
       const far = mount(flush(), a, y);
       const details = retro.gallery(k, openInside, openOutside, layout === "+");
       mount(details, a, y);
-      const suite = retro.room(k);
       const windows = mount(retro.landscape(k), a, y);
-      if ([0, 2, 5, 7, 9, 13, 16, 22].includes(k)) suite.add(greenery.clone());
       const u = (i % 4) / 4,
         v = 1 - Math.floor(k / 4) / 6;
       quad(
@@ -714,7 +758,8 @@ function buildHall(T, renderer) {
         far,
         structure: mount(structure, a, y),
         books: mount(booksGroup, a, y),
-        room: mount(suite, a, y),
+        k,
+        room: null,
       });
     }
   // Two half-turn stair flights with solid treads and laminated glass balustrades.
@@ -836,16 +881,24 @@ function buildHall(T, renderer) {
           ray.intersectObject(s.structure, true).length > 0,
       );
     },
-    update(a, r, f) {
+    update(a, r, f, camera, eco) {
+      cull(camera);
       for (const s of sections) {
         let d = Math.abs(wrap(s.a + bay / 2 - a));
         const close = Math.abs(s.f - f) < 0.65;
         s.structure.visible = close && d < 1.85;
-        s.books.visible = close && d < 1.31;
+        s.books.visible = close && d < (r < 6.3 ? 0.61 : eco ? 1.05 : 1.31);
         s.far.visible = !s.books.visible;
         // Outer walls and prints are hidden by the slabs when viewed from another floor.
         s.windows.visible = Math.abs(s.f - f) < 1.1;
-        s.room.visible = close && Math.abs(wrap(s.a - a)) < 1.31;
+        const nearby = close && Math.abs(wrap(s.a - a)) < 1.31;
+        if (nearby && !s.room) {
+          const suite = retro.room(s.k);
+          if ([0, 2, 5, 7, 9, 13, 16, 22].includes(s.k))
+            suite.add(greenery.clone());
+          s.room = mount(suite, s.a, s.f * rise);
+        }
+        if (s.room) s.room.visible = nearby;
       }
     },
   };

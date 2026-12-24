@@ -372,6 +372,67 @@
         margin: 15px 8px 3px;
         font-size: 13px;
       }
+      .indoor nav:not([hidden]) ~ :is(footer, #stick) {
+        visibility: hidden;
+      }
+      #look {
+        white-space: nowrap;
+        height: 38px;
+        gap: 9px;
+        font-size: 13px;
+      }
+      #look kbd {
+        font: 600 11px system-ui;
+        background: #ffffffdb;
+        color: #06669e;
+        padding: 2px 6px;
+        border-radius: 5px;
+      }
+      #sight {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        width: 8px;
+        height: 8px;
+        border: 2px solid white;
+        border-radius: 50%;
+        background: #076d98aa;
+        box-shadow:
+          0 0 0 1px #03374a88,
+          0 1px 4px #002a4f77;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+      }
+      #display {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin: 7px 5px;
+      }
+      #display label {
+        margin: 0;
+      }
+      #display select {
+        height: 33px;
+        flex: 0 1 130px;
+        background: #fff;
+        border: 1px solid #9bd1e1;
+      }
+      #display a {
+        margin: 0 0 0 auto;
+      }
+      @media (pointer: coarse) and (hover: none) {
+        #look {
+          display: none;
+        }
+      }
+      @media (max-width: 620px) and (pointer: fine) {
+        #hint {
+          max-width: 54vw;
+          font-size: 11px;
+        }
+      }
     </style>
     <link rel="stylesheet" href="desk.css" />
   </head>
@@ -419,12 +480,31 @@
         ><button id="row" class="blue">前往</button
         ><button id="terrace">星环露台</button>
       </section>
+      <section id="display" hidden>
+        <label for="quality">画质</label>
+        <select id="quality">
+          <option value="auto">自动调节</option>
+          <option value="eco">省电</option>
+          <option value="high">高清</option>
+        </select>
+        <a href="?read">纯阅读模式</a>
+      </section>
       <section class="settings">
         <label><input type="checkbox" />快速抵达</label
         ><label><input id="signs" type="checkbox" />显示区域标记</label>
       </section>
     </nav>
+    <i id="sight" aria-hidden="true" hidden></i>
     <footer>
+      <button
+        hidden
+        class="blue"
+        id="look"
+        aria-pressed="false"
+        aria-keyshortcuts="F"
+      >
+        <span>自由视角</span><kbd>F</kbd>
+      </button>
       <span class="glass" id="hint">正在打开云穹图书馆…</span
       ><button class="blue" id="skip" hidden>抵达</button>
     </footer>
@@ -435,9 +515,11 @@
       <p></p>
       <button class="blue">继续探索</button>
     </dialog>
-    <script src="../v4/three.min.js"></script>
+
     <script>
       const landscape = new URLSearchParams(location.search).has("tide");
+      const reading =
+        !landscape && new URLSearchParams(location.search).has("read");
       if (!landscape) {
         document.body.classList.add("indoor");
         document.querySelector("#location span").textContent = "1F · 温室书廊";
@@ -455,9 +537,16 @@
         main.textContent = "在 Paper Den 管理资料库 ↗";
         document.querySelector("nav").append(main);
       }
-      for (const name of landscape
-        ? ["map", "world", "view"]
-        : ["plan", "retro", "hall", "desk", "tour"]) {
+      if (reading) document.body.classList.add("reading");
+      const scripts = reading
+        ? ["desk", "reading"]
+        : [
+            "../v4/three.min",
+            ...(landscape
+              ? ["map", "world", "view"]
+              : ["plan", "retro", "hall", "desk", "look", "tour"]),
+          ];
+      for (const name of scripts) {
         const script = document.createElement("script");
         script.async = false;
         script.src = name + ".js";

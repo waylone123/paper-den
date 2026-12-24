@@ -1,31 +1,48 @@
 (() => {
-  const T = THREE,
+  const T = window.THREE,
     $ = (s) => document.querySelector(s),
-    canvas = $("canvas"),
-    renderer = new T.WebGLRenderer({ canvas, antialias: true }),
-    camera = new T.PerspectiveCamera(62, 1, 0.025, 54),
+    canvas = $("canvas");
+  let renderer;
+  try {
+    renderer = new T.WebGLRenderer({ canvas, antialias: false });
+  } catch {
+    location.replace("?read");
+    return;
+  }
+  const camera = new T.PerspectiveCamera(62, 1, 0.025, 54),
     hall = buildHall(T, renderer);
   let pos = origin,
     yaw = pos[0] + 1.35,
     pitch = -0.04;
+  const quality = $("#quality");
+  const mobile = matchMedia("(pointer:coarse)").matches;
+  try {
+    const saved = localStorage.getItem("paper-den:quality");
+    if (["auto", "eco", "high"].includes(saved)) quality.value = saved;
+  } catch {} // Storage can be unavailable in embedded previews.
+  let level = 0,
+    samples = 0,
+    elapsed = 0,
+    previousMotion = 0;
   // In camera space a few centimetres of occlusion ground thin spines and shelves.
   // Keep the radius in metres so it does not scale with the viewport.
   const rt = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1),
-    samples: matchMedia("(pointer:coarse)").matches ? 0 : 2,
+    samples: mobile ? 0 : 2,
   });
   const post = new T.Scene(),
     ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const finish = new T.ShaderMaterial({
     uniforms: {
       frame: { value: rt.texture },
+      taps: { value: 14 },
       depth: { value: rt.depthTexture },
       pixel: { value: new T.Vector2() },
       proj: { value: camera.projectionMatrixInverse },
     },
     vertexShader: `varying vec2 q;
  void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader: `varying vec2 q;uniform sampler2D frame,depth;uniform vec2 pixel;uniform mat4 proj;
+    fragmentShader: `varying vec2 q;uniform sampler2D frame,depth;uniform int taps;uniform vec2 pixel;uniform mat4 proj;
  vec3 positionAt(vec2 p){
   vec4 v=proj*vec4(p*2.-1.,texture2D(depth,p).x*2.-1.,1.);
   return v.xyz/v.w;
@@ -38,7 +55,8 @@
   float occ=0.;
   vec3 light=vec3(0.);
   for(int i=0;i<14;i++){
-   float u=(float(i)+.5)/14.;
+   if(i>=taps) break;
+   float u=(float(i)+.5)/float(taps);
    vec2 offset=dir*pixel;
    vec3 v=positionAt(q+offset*(1.5+u*u*.16/(-p.z*pixel.y)))-p;
    occ+=max(0.,dot(n,v)/(.002+length(v))-.075)*max(0.,1.-length(v)*3.);
@@ -46,8 +64,8 @@
    dir=mat2(-.737,.676,-.676,-.737)*dir;
   }
   vec3 c=texture2D(frame,q).rgb;
-  c*=1.-min(.46,occ*.109);
-  c+=light*.004;
+  c*=1.-min(.46,occ*.109*14./float(taps));
+  c+=light*.004*14./float(taps);
   c=(c-.55)*1.055+.55;
   c*=vec3(.982,.995,1.)*(1.-.143*dot(q-.5,q-.5));
   gl_FragColor=vec4(c+(noise-.5)*.023,1.);
@@ -71,7 +89,46 @@
       }),
     ),
   );
+  function resizeMotion() {
+    const scale = [0.82, 0.68, 0.54][level];
+    motion.setSize(
+      Math.max(1, Math.round(rt.width * scale)),
+      Math.max(1, Math.round(rt.height * scale)),
+    );
+    resolved.setSize(motion.width, motion.height);
+  }
+  // Measure consecutive moving frames only. Recover slowly so quality does
+  // not oscillate while the user walks from a room to the atrium.
+  function adapt(now, moving) {
+    if (quality.value !== "auto") return;
+    const delta = now - previousMotion;
+    if (moving && previousMotion && delta > 0 && delta < 350) {
+      elapsed += delta;
+      samples++;
+      if (
+        samples >= 16 &&
+        elapsed / samples > (mobile ? 41 : 28) &&
+        level < 2
+      ) {
+        level++;
+        resizeMotion();
+        samples = elapsed = 0;
+      } else if (samples >= 90) {
+        if (level > 0 && elapsed / samples < (mobile ? 25 : 19)) {
+          level--;
+          resizeMotion();
+        }
+        samples = elapsed = 0;
+      }
+    }
+    previousMotion = moving ? now : 0;
+  }
   function render(moving = false) {
+    finish.uniforms.taps.value = moving
+      ? [8, 6, 4][level]
+      : quality.value === "eco"
+        ? 8
+        : 14;
     const target = moving ? motion : rt;
     finish.uniforms.pixel.value.set(1 / target.width, 1 / target.height);
     finish.uniforms.frame.value = target.texture;
@@ -79,7 +136,8 @@
     const [a, r, f] = pos;
     camera.position.set(Math.sin(a) * r, 1.57 + f * rise, Math.cos(a) * r);
     camera.rotation.set(pitch, yaw, 0, "YXZ");
-    hall.update(...pos);
+    camera.updateMatrixWorld();
+    hall.update(...pos, camera, quality.value === "eco");
     renderer.setRenderTarget(target);
     renderer.render(hall.scene, camera);
     renderer.setRenderTarget(moving ? resolved : null);
@@ -93,7 +151,11 @@
     const scale = Math.min(
       devicePixelRatio,
       Math.sqrt(
-        (matchMedia("(pointer:coarse)").matches ? 620000 : 1550000) /
+        {
+          auto: mobile ? 620000 : 1550000,
+          eco: mobile ? 410000 : 870000,
+          high: mobile ? 970000 : 2304000,
+        }[quality.value] /
           (innerWidth * innerHeight),
       ),
     );
@@ -101,13 +163,30 @@
       h = Math.round(innerHeight * scale);
     renderer.setSize(w, h, false);
     rt.setSize(w, h);
-    motion.setSize(Math.round(w * 0.82), Math.round(h * 0.82));
-    resolved.setSize(motion.width, motion.height);
+    resizeMotion();
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 1 ? 79 : 60;
     camera.updateProjectionMatrix();
     render();
   }
+  function setQuality() {
+    samples = elapsed = previousMotion = 0;
+    level = quality.value === "eco" ? 1 : 0;
+    const aa = mobile || quality.value === "eco" ? 0 : 2;
+    if (rt.samples !== aa) {
+      rt.dispose();
+      rt.samples = aa;
+    }
+  }
+  quality.onchange = () => {
+    try {
+      localStorage.setItem("paper-den:quality", quality.value);
+    } catch {}
+    setQuality();
+    resize();
+    quality.blur();
+  };
+  setQuality();
   onresize = resize;
   resize();
   document.body.dataset.ready = "1";
@@ -122,10 +201,12 @@
   $("#aisle").remove();
   $("#signs").parentElement.remove();
   quick.checked = matchMedia("(prefers-reduced-motion:reduce)").matches;
-  const help = matchMedia("(pointer:coarse)").matches
-    ? "摇杆移动 · 滑动转向"
-    : "WASD 移动　·　拖动转向　·　点击地面行走";
-  hint.textContent = help;
+  const help = () =>
+    look.active()
+      ? "鼠标环顾 · 点击准星处 · M 导览 · R 研究台 · Esc 退出"
+      : matchMedia("(pointer:coarse)").matches
+        ? "摇杆移动 · 滑动转向"
+        : "WASD 移动　·　点击行走　·　按 F 用鼠标环顾";
   let trip = null,
     drag = null,
     joy = null,
@@ -134,7 +215,35 @@
     last = 0,
     raf = 0;
   const keys = new Set();
+  let turningUntil = 0,
+    settle;
+  function turn(dx, dy) {
+    if (trip && trip.id !== -3) cancel();
+    yaw -= dx * 0.003;
+    pitch = clamp(pitch - dy * 0.003, -1.36, 1.36);
+    if (trip) {
+      trip.target = yaw;
+      trip.tilt = pitch;
+    }
+    turningUntil = performance.now() + 125;
+    animate();
+  }
+  const look = mouseLook(canvas, turn, interact, (enabled) => {
+    drag = null;
+    if (enabled) {
+      menuOpen(false);
+      cancel();
+    } else keys.clear();
+    if (!trip) hint.textContent = help();
+  });
+  hint.textContent = help();
   function menuOpen(v) {
+    if (v) {
+      look.stop();
+      release();
+      keys.clear();
+      drag = null;
+    }
     nav.hidden = !v;
     menu.setAttribute("aria-expanded", v);
   }
@@ -143,13 +252,14 @@
     if (trip) animate();
     trip = null;
     skip.hidden = true;
-    hint.textContent = help;
+    hint.textContent = help();
   }
   function animate() {
     if (!raf) raf = requestAnimationFrame(frame);
   }
   const desk = researchDesk(dialog);
   function panel(f, id) {
+    look.stop();
     keys.clear();
     release();
     drag = null;
@@ -162,7 +272,7 @@
     panel(Math.round(pos[2]), pos[1] > 10.24 ? room(pos[0]) : -1);
   function updateLocation() {
     const [a, r, f] = pos;
-    label.textContent =
+    const nextLabel =
       Math.round(f) +
       1 +
       "F · " +
@@ -171,6 +281,7 @@
         : r < 7.3
           ? "中庭楼梯"
           : ["温室书廊", "云上工坊", "星环阁"][Math.round(f)]);
+    if (label.textContent !== nextLabel) label.textContent = nextLabel;
   }
   function arrive() {
     const { f, id, path, target } = trip;
@@ -184,6 +295,9 @@
   }
   skip.onclick = arrive;
   function travel(path, f, id, target) {
+    if (id !== -3) look.stop();
+    keys.clear();
+    release();
     menuOpen(false);
     const distances = [0];
     for (let i = 1; i < path.length; i++) {
@@ -247,7 +361,8 @@
       group.append(b);
     });
   });
-  list.prepend($(".settings"));
+  list.prepend($("#display"), $(".settings"));
+  $("#display").hidden = false;
   function sample(tr, d) {
     const { path, distances } = tr;
     let i = 1;
@@ -277,8 +392,8 @@
   }
   function frame(now) {
     raf = 0;
-    const dt = Math.min(0.08, (now - last) / 1000);
-    last = now;
+    const dt = last ? Math.min(0.08, (now - last) / 1000) : 1 / 60;
+    if (look.edge()) turn(look.edge() * dt * 490, 0);
     if (trip) {
       const t = trip,
         u = Math.min(1, (t.time += dt) / t.duration);
@@ -302,8 +417,8 @@
       yaw += (keys.has("ArrowLeft") - keys.has("ArrowRight")) * dt * 1.8;
       pitch = clamp(
         pitch + (keys.has("ArrowUp") - keys.has("ArrowDown")) * dt,
-        -1.3,
-        1.3,
+        -1.36,
+        1.36,
       );
       const x = sx + keys.has("KeyD") - keys.has("KeyA"),
         z = sy + keys.has("KeyW") - keys.has("KeyS");
@@ -314,16 +429,29 @@
       );
     }
     updateLocation();
-    const moving = !!(trip || keys.size || sx || sy);
-    render(moving);
+    const moving = !!(trip || keys.size || sx || sy || look.edge());
+    const turning = !dialog.open && now < turningUntil;
+    adapt(now, moving || turning);
+    render(moving || turning);
+    last = moving ? now : 0;
     if (moving) animate();
+    else if (turning) {
+      clearTimeout(settle);
+      settle = setTimeout(animate, Math.ceil(turningUntil - now) + 10);
+    }
   }
   onkeydown = (e) => {
-    if (dialog.open) return;
+    if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing)
+      return;
     if (e.code === "Escape") {
+      look.stop();
       menuOpen(false);
       cancel();
     }
+    if (e.target.tagName === "SELECT") return;
+    if (!e.repeat && e.code === "KeyF") look.toggle();
+    if (!e.repeat && e.code === "KeyM") menuOpen(nav.hidden);
+    if (!e.repeat && e.code === "KeyR") $("#research").click();
     if (
       !dialog.open &&
       /^(Key[ASDW]|Arrow(Left|Right|Up|Down))$/.test(e.code)
@@ -341,6 +469,7 @@
     stick.firstElementChild.style.transform = "";
   }
   onblur = () => {
+    look.stop();
     keys.clear();
     drag = null;
     release();
@@ -368,6 +497,10 @@
     passive: false,
   });
   canvas.onpointerdown = (e) => {
+    if (look.active()) {
+      if (e.pointerType !== "touch") return;
+      look.stop();
+    }
     if (!nav.hidden) {
       menuOpen(false);
       return;
@@ -380,6 +513,7 @@
     if (drag?.id !== e.pointerId) return;
     yaw = drag.yaw - (e.clientX - drag.x) * 0.004;
     pitch = clamp(drag.pitch - (e.clientY - drag.y) * 0.004, -1.36, 1.36);
+    turningUntil = performance.now() + 125;
     animate();
   };
   canvas.onpointercancel = () => (drag = null);
@@ -388,14 +522,18 @@
     const tap = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7;
     drag = null;
     if (!tap) return;
-    const ray = new T.Raycaster();
-    ray.setFromCamera(
-      {
-        x: (e.clientX / innerWidth) * 2 - 1,
-        y: 1 - (e.clientY / innerHeight) * 2,
-      },
-      camera,
+    interact(
+      (e.clientX / innerWidth) * 2 - 1,
+      1 - (e.clientY / innerHeight) * 2,
     );
+  };
+  function interact(x, y) {
+    cancel();
+    // A fast click may precede the next animation frame.
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+    camera.updateMatrixWorld();
+    const ray = new T.Raycaster();
+    ray.setFromCamera({ x, y }, camera);
     const [a, r, h] = pos,
       f = Math.round(h);
     const { direction: v, origin: o } = ray.ray;
@@ -431,5 +569,5 @@
       return;
     }
     if (path.length > 5) travel(path, f, -3, yaw);
-  };
+  }
 })();
