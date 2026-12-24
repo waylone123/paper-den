@@ -14,25 +14,87 @@
   const options=(a,v)=>a.map(([id,name])=>`<option value="${esc(id)}"${id===v?' selected':''}>${esc(name)}</option>`).join('');
   const pref=id=>{try{return localStorage.getItem('den.atrium.'+id)||'auto'}catch{return 'auto'}};
   const drafts=new Map(), pageSize=18;
-  let mode='guided', quality=pref('quality'), light=pref('light'), station='',page=0,activeId='',room,loading,lang,painting='',audio,failed=false;
+  let mode='gallery', quality=pref('quality'), light=pref('light'), station='',page=0,activeId='',room,loading,lang,painting='',audio,failed=false;
   let timer=0,end=0,editingId='',request;
   root.innerHTML=`<canvas tabindex="0"></canvas><div class="sky-bar"></div><div class="hints"></div><nav class="rail"></nav>
     <aside hidden></aside><div class="pad" hidden></div><div class="clock" hidden></div><div class="wait" role="status"></div>`;
   const canvas=$('canvas'), panel=$('aside');
-  const inside=()=>PD.state.view==='library'&&mode!=='list';
+  const inside=()=>PD.state.view==='library'&&['guided','free'].includes(mode);
+  // The new hall owns its camera and keyboard. Mount it only on first entry,
+  // then keep its position and unsaved research drafts when switching views.
+  let gallery, destination;
+  function syncGallery(){
+    const hall=gallery?.contentWindow?.paperDenHall;
+    if(!hall)return;
+    const active=PD.state.view==='library'&&mode==='gallery';
+    hall.visible(active);
+    if(!active)return;
+    if(PD.state.library)hall.sync(PD.state.library);
+    if(destination){
+      const next=destination;
+      destination=null;
+      hall.open(next);
+    }
+  }
+  function mountGallery(){
+    if(gallery)return;
+    gallery=document.createElement('iframe');
+    gallery.id='den-gallery';
+    gallery.title=tr('环廊图书馆与研究台','Paper Den · Library and research desk');
+    gallery.src='/v7/';
+    gallery.addEventListener('load',()=>{
+      syncGallery();
+      if(PD.state.view==='library' && mode==='gallery' && !PD.views.isSheetOpen())gallery.focus({preventScroll:true});
+    });
+    gallery.addEventListener('den-comparison',e=>{
+      const c=e.detail;
+      const current=PD.state.compare;
+      if(current.a===c.paper_a && current.b===c.paper_b){
+        Object.assign(current,{id:c.id,dimension:c.dimension,note:c.note});
+      }
+    });
+    gallery.addEventListener('den-change',()=>PD.app.refreshLibrary());
+    gallery.addEventListener('den-record',e=>PD.app.openPaper(e.detail,gallery));
+    gallery.addEventListener('den-search',e=>PD.app.loadStoredSearch(e.detail));
+    gallery.addEventListener('den-mode',e=>{
+      if(['list','classic'].includes(e.detail))location.hash='#/library/'+e.detail;
+    });
+    root.append(gallery);
+  }
+  function showGallery(next){
+    destination=next;
+    PD.app.navigate('library');
+  }
+  function routeMode(){
+    const view=location.hash.split('/')[2];
+    let next='gallery';
+    if(view==='list'||(view==='classic'&&failed))next='list';
+    else if(view==='classic')next=mode==='free'?'free':'guided';
+    if(next!==mode){
+      room?.stop();silence();stopTimer();close();
+      mode=next;
+      room?.explore(mode==='free');
+      window.scrollTo(0,0);
+    }
+    if(mode==='gallery')mountGallery();
+    sync();
+    if(mode==='gallery' && !PD.views.isSheetOpen() && document.activeElement!==gallery)gallery.focus({preventScroll:true});
+  }
   function menus(){
     lang=PD.state.lang;
     const labels=text();
     canvas.setAttribute('aria-label',tr('三维图书馆，可用下方导览按钮前往各处','3D library. Use the navigation buttons to visit stations.'));
     $('.sky-bar').innerHTML=`<div class="signature"><i></i><strong>${tr('云上图书馆','Aero Library')}</strong><span></span></div>
-      <div class="modes">${['guided','free','list'].map(id=>button(id)).join('')}${button('settings')}${button('exit','↗ '+labels.exit)}</div>`;
-    $('.rail').innerHTML=['entrance','shelf','notes','map','ai','compare','window'].map(id=>button(id)).join('')+button('gallery',tr('环廊新馆','New wing'));
+      <div class="modes">${button('gallery',tr('环廊图书馆','3D library'))}${button('list')}${button('guided',tr('经典馆','Classic'))}${button('free')}${button('settings')}${button('exit','↗ '+labels.exit)}</div>`;
+    $('.rail').innerHTML=['entrance','shelf','notes','map','ai','compare','window'].map(id=>button(id)).join('');
     $('.pad').innerHTML=['a','w','s','d'].map((k,i)=>`<button type="button" data-key="${k}" aria-label="${k}">${'←↑↓→'[i]}</button>`).join('');
-    $('.wait').textContent=tr('正在打开天窗…','Opening the skylight…');
+    if(!failed)$('.wait').textContent=tr('正在打开天窗…','Opening the skylight…');
     sync();
   }
   function sync(){
     root.dataset.mode=mode;
+    $('.wait').hidden=mode==='list' ? !failed : !!room;
+    $('.signature strong').textContent=mode==='list'?tr('论文手账','Paper Den'):tr('云上图书馆','Aero Library');
     root.dataset.open=String(!panel.hidden);
     list.hidden=mode!=='list';
     $('.signature span').textContent=papers().length+' '+tr('篇收藏','saved');
@@ -45,6 +107,8 @@
   }
   function refresh(){
     if(!lang)return;
+    syncGallery();
+    if(mode==='gallery')return;
     if(activeId&&!papers().some(e=>e.paper_id===activeId))activeId='';
     page=Math.min(page,Math.max(0,Math.ceil(papers().length/pageSize)-1));
     const chunk=papers().slice(page*pageSize,(page+1)*pageSize);
@@ -57,7 +121,8 @@
     const s=document.createElement('script');s.src='/static/v4/'+name+'.js';s.onload=resolve;s.onerror=reject;document.head.append(s);
   });
   function fallback(e){
-    console.warn('Paper Den • 3D unavailable',e);failed=true;switchMode('list');
+    console.warn('Paper Den • 3D unavailable',e);failed=true;
+    if(inside())location.hash='#/library/list';
     $('.wait').textContent=tr('3D 暂时不可用，请开启硬件加速并刷新。收藏仍可使用。','3D unavailable. Enable hardware acceleration and reload. Your saved library is available below.');
     $('.wait').hidden=false;
   }
@@ -79,17 +144,19 @@
     station='';panel.hidden=true;panel.replaceChildren();room?.release();sync();
   }
   function switchMode(id){
-    if(failed&&id!=='list'){PD.toast($('.wait').textContent);return}
+    if(failed){PD.toast($('.wait').textContent);return}
     mode=id;close();window.scrollTo(0,0);
     room?.explore(id==='free');
-    if(id==='list'){room?.stop();silence();stopTimer();PD.views.renderLibrary()}
-    else{if(id==='guided')room?.travel('entrance');run();canvas.focus({preventScroll:true})}
+    if(id==='guided')room?.travel('entrance');
+    run();canvas.focus({preventScroll:true});
   }
   function visit(id,opener=canvas){
-    if(id==='gallery')return window.open('/v7/','_blank','noopener');
+    if(id==='gallery')return showGallery();
+    if(id==='list'){location.hash='#/library/list';return}
+    if(mode==='list'&&id==='guided'){location.hash='#/library/classic';return}
     if(end)stopTimer();
     if(id.startsWith('paper:'))return read(papers()[page*pageSize+Number(id.split(':')[1])]?.paper_id,opener);
-    if(['guided','free','list'].includes(id))return switchMode(id);
+    if(['guided','free'].includes(id))return switchMode(id);
     if(['compare','find','exit'].includes(id))return PD.app.navigate(id==='exit'?'find':id);
     close();
     if(id==='close')return canvas.focus({preventScroll:true});
@@ -273,12 +340,18 @@
     run();if(audio){if(document.hidden)audio.suspend();else audio.resume()}
   });
   PD.studio={
-    refresh,
-    leave(){room?.stop();silence();stopTimer();if(lang)close()},
+    refresh,showGallery,
+    openShelf(){
+      if(PD.state.view!=='library'||mode!=='gallery')return false;
+      destination={shelf:true};
+      syncGallery();
+      return true;
+    },
+    leave(){destination=null;gallery?.contentWindow?.paperDenHall?.visible(false);room?.stop();silence();stopTimer();if(lang)close()},
     render(){
       if(PD.state.view!=='library')return;
       if(lang!==PD.state.lang){if(lang)close();menus()}
-      refresh();run();
+      routeMode();refresh();run();
     }
   };
 })();

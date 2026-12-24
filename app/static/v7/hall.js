@@ -870,8 +870,135 @@ function buildHall(T, renderer) {
   }
   scene.add(flush());
   scene.add(retro.mobile());
+  // The curved display at the entrance carries the six latest saves. Its
+  // index plates are drawn from bibliographic data, not publisher artwork.
+  let featured = [],
+    signature = "[]",
+    plates;
+  function setPapers(papers) {
+    const entries = papers.slice(0, 6);
+    const next = JSON.stringify(
+      entries.map(({ paper_id, paper: p }) => [
+        paper_id,
+        p.title,
+        p.year,
+        p.authors[0],
+      ]),
+    );
+    if (next === signature) return false;
+    signature = next;
+    featured = entries.map((e) => e.paper_id);
+    if (plates) {
+      scene.remove(plates);
+      for (const part of plates.children) {
+        part.geometry.dispose();
+        if (part.material !== plain) {
+          part.material.map.dispose();
+          part.material.dispose();
+        }
+      }
+      plates = null;
+    }
+    if (!entries.length) return true;
+    const cover = paint(1536, 384, (c, w, h) => {
+      entries.forEach(({ paper: p }, i) => {
+        c.save();
+        c.translate(i * 256, 0);
+        const ink = [
+          "#006cbc",
+          "#01796f",
+          "#243f92",
+          "#0984a8",
+          "#477027",
+          "#1668a1",
+        ][i];
+        const g = c.createLinearGradient(0, 0, 150, 390);
+        g.addColorStop(0, "#ffffff");
+        g.addColorStop(0.7, "#ecf9ff");
+        g.addColorStop(1, "#b6dded");
+        c.fillStyle = g;
+        c.fillRect(0, 0, 256, h);
+        c.fillStyle = ink;
+        c.fillRect(0, 0, 256, 49);
+        c.fillStyle = "white";
+        c.font = "bold 16px sans-serif";
+        c.fillText("PAPER DEN    /    0" + (i + 1), 22, 32);
+        c.fillStyle = "#10324a";
+        c.font = "bold 23px sans-serif";
+        // Wrap long CJK titles and Latin words within the same plate.
+        const lines = [];
+        let line = "";
+        for (const token of p.title.match(/[a-zA-Z0-9'-]+|./gu) || []) {
+          if (line && c.measureText(line + token).width > 207) {
+            lines.push(line);
+            line = "";
+          }
+          line += line ? token : token.trimStart();
+        }
+        if (line) lines.push(line);
+        lines
+          .slice(0, 6)
+          .forEach((text, k) =>
+            c.fillText(
+              text + (k === 5 && lines.length > 6 ? "…" : ""),
+              22,
+              89 + k * 29,
+              211,
+            ),
+          );
+        c.fillStyle = ink;
+        c.font = "17px sans-serif";
+        c.fillText(
+          [p.authors[0], p.year].filter(Boolean).join("  ·  "),
+          22,
+          275,
+          207,
+        );
+        c.beginPath();
+        c.moveTo(0, 305);
+        c.bezierCurveTo(85, 412, 173, 239, 256, 310);
+        c.lineTo(256, 384);
+        c.lineTo(0, 384);
+        c.fill();
+        c.fillStyle = "#6affee77";
+        c.beginPath();
+        c.moveTo(0, 357);
+        c.bezierCurveTo(91, 260, 200, 425, 256, 315);
+        c.lineTo(256, 384);
+        c.lineTo(0, 384);
+        c.fill();
+        c.fillStyle = "#10283840";
+        c.fillRect(0, 0, 9, h);
+        c.restore();
+      });
+    });
+    entries.forEach((_, i) => {
+      const a = -0.382 - i * 0.046,
+        y = 1.493;
+      const edge = (s, t) => coord(a, s * 0.201, y + t * 0.303, 9.727);
+      quad(cover, [edge(1, -1), edge(-1, -1), edge(-1, 1), edge(1, 1)], white, [
+        (i + 0.006) / 6,
+        0,
+        (i + 0.994) / 6,
+        1,
+      ]);
+      box(a, 0, y, 9.76, 0.41, 0.62, 0.06, 0xe7f8ff);
+      box(a, 0, y - 0.32, 9.743, 0.435, 0.028, 0.135, 0x70c5d6);
+    });
+    plates = flush();
+    scene.add(plates);
+    return true;
+  }
+  function paperAt(ray) {
+    if (!plates || !plates.visible) return;
+    ray.far = 5.2;
+    const hit = ray.intersectObject(plates.children[0])[0];
+    if (hit) return featured[Math.floor(hit.faceIndex / 2)];
+  }
   return {
     scene,
+    setPapers,
+    paperAt,
     hitsBooks(ray) {
       // Only the near faces of the stacks are selectable, never the shelves across the atrium.
       ray.far = 5.2;
@@ -883,6 +1010,8 @@ function buildHall(T, renderer) {
     },
     update(a, r, f, camera, eco) {
       cull(camera);
+      if (plates)
+        plates.visible = f < 0.5 && r > 7 && Math.abs(wrap(a + 0.49)) < 1.13;
       for (const s of sections) {
         let d = Math.abs(wrap(s.a + bay / 2 - a));
         const close = Math.abs(s.f - f) < 0.65;

@@ -313,3 +313,61 @@ body.reading > :not(dialog) {
   background: transparent;
   backdrop-filter: none;
 }
+.indoor #shelf {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+#shelf b {
+  background: linear-gradient(#26abe2, #056dbe);
+  color: white;
+  padding: 2px 7px;
+  border-radius: 15px;
+  font-size: 12px;
+}
+#shelf b:empty {
+  display: none;
+}
+.settings a {
+  margin: 14px 6px 1px;
+}
+#desk .desk-head > div {
+  margin-right: auto;
+}
+#desk .desk-head {
+  gap: 6px;
+}
+#desk .desk-head button {
+  padding: 7px 11px;
+}
+@media (max-width: 750px) {
+  #shelf span,
+  #shelf b {
+    display: none;
+  }
+  .indoor #shelf {
+    height: 40px;
+    width: 40px;
+    padding: 0;
+    margin: 0;
+  }
+}
+@media (max-width: 510px) {
+  .indoor #home {
+    display: none;
+  }
+  #desk .desk-head button {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 365px) {
+  #location i {
+    display: none;
+  }
+  #desk .desk-head small {
+    display: none;
+  }
+  #desk .desk-head {
+    padding-inline: 10px;
+  }
+}

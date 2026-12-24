@@ -450,6 +450,16 @@
       <div>
         <button
           hidden
+          id="shelf"
+          class="glass"
+          aria-label="打开我的书架"
+          aria-haspopup="dialog"
+        >
+          <svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4Z" /></svg
+          ><span>我的书架</span><b></b>
+        </button>
+        <button
+          hidden
           id="research"
           class="glass"
           aria-label="打开研究台"
@@ -517,6 +527,12 @@
     </dialog>
 
     <script>
+      // A same-origin host supplies the Paper Den navigation and shared library.
+      const hostFrame =
+        window.frameElement?.id === "den-gallery" ? window.frameElement : null;
+      function sendHost(name, detail) {
+        hostFrame?.dispatchEvent(new CustomEvent("den-" + name, { detail }));
+      }
       const landscape = new URLSearchParams(location.search).has("tide");
       const reading =
         !landscape && new URLSearchParams(location.search).has("read");
@@ -528,14 +544,30 @@
       const link = document.createElement("a");
       link.href = landscape ? "./" : "?tide";
       link.textContent = landscape ? "返回环廊图书馆" : "前往潮汐书庭与旧馆";
+      if (hostFrame) {
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent += " ↗";
+      }
       document.querySelector("nav").append(link);
       if (!landscape) {
         const main = document.createElement("a");
-        main.href = "/#/library";
-        main.target = "_blank";
-        main.rel = "noopener";
-        main.textContent = "在 Paper Den 管理资料库 ↗";
-        document.querySelector("nav").append(main);
+        const nav = document.querySelector("nav");
+        function modeLink(a, mode, label) {
+          a.href = "/#/library/" + mode;
+          a.textContent = label;
+          if (hostFrame)
+            a.onclick = (e) => {
+              e.preventDefault();
+              sendHost("mode", mode);
+            };
+        }
+        modeLink(main, "list", "管理分组与备份");
+        const classic = document.createElement("a");
+        modeLink(classic, "classic", "前往经典馆");
+        nav.append(classic);
+        const settings = document.querySelector(".settings");
+        settings.append(main);
       }
       if (reading) document.body.classList.add("reading");
       const scripts = reading

@@ -1,13 +1,16 @@
-# Paper Den · 云上图书馆
+# Paper Den · 环廊图书馆
 
-## Windows 快速开始
+## 快速开始
 
-1. 如果旧版正在运行，先在它的命令行窗口按 Ctrl+C 停止。要保留旧收藏，先从旧版 Library 导出 JSON。
-2. 完整解压 v4 ZIP 到新文件夹。安装 Python 3.12，首次运行需要联网安装依赖。
-3. 双击 start-library.bat 直接进入图书馆。普通 start.bat 仍打开原首页。默认地址为 http://127.0.0.1:8000/#/library 。
-4. 选择 List → Import JSON 恢复收藏。也可以在 Find papers 里搜一篇论文，按 Save，再点 Library。每个项目目录有自己的本地数据库。
+1. 在现有项目目录运行 Paper Den。Windows 用户可以双击 `start-library.bat`，或在主站点击「图书馆」进入 [三层环廊](http://127.0.0.1:8000/#/library)。
+2. 点入口左侧的封面可以阅读最近收藏的六篇论文。点主站顶部的「我的书架」可查看全部收藏，点馆内「资料库」可管理分组和导入导出 JSON。
+3. 主站检索结果、论文详情和对读页都能直接进入馆内。切换页面会保留当前馆内位置。笔记和对读需要点击保存，刷新前请先保存草稿。
+4. 按 F 开关鼠标环顾，按 Esc 释放鼠标。WASD 行走，M 打开导览，R 打开研究台。手机用摇杆行走、滑动转向。可在「全馆导览」中调节画质或前往经典馆。
+5. 仅需查资料时可直接打开 [纯阅读模式](http://127.0.0.1:8000/v7/?read)，跳过 3D 加载。各入口共用当前服务的数据库。不同项目目录间迁移资料时，请先在原服务导出 JSON。
 
-## Controls
+## Classic atrium controls
+
+Open [the classic atrium](http://127.0.0.1:8000/#/library/classic) for the earlier single-room experience.
 
 - Guided takes you to the shelves, desk, source map and window. Click a book cover to open a saved paper. Up to 18 saved covers fit on one page. Decorative spines open the shelf.
 - Explore supports drag to look, WASD, arrow keys and touch controls. Escape closes a panel or leaves exploration. List retains collection and backup tools. If 3D fails, the list remains available.

@@ -3,6 +3,13 @@
   const dialog = document.querySelector("dialog");
   const open = researchDesk(dialog);
   open(0, -1);
+  window.paperDenHall = {
+    visible() {},
+    sync: open.sync,
+    open(next) {
+      open(0, next.paper || next.shelf ? -2 : -1, next);
+    },
+  };
   dialog.querySelector("small").textContent = "PAPER DEN　/　纯阅读";
   dialog.oncancel = (e) => e.preventDefault();
   dialog.onclick = null;

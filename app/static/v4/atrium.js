@@ -286,7 +286,9 @@ window.buildAtrium = function (T,canvas,onPick,quality,lightMode,reduce) {
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,[.78,1,1.4,2][tier]));renderer.setSize(w,h,false);
   }
   function setQuality(q){
-    auto=q==='auto';tier=auto?((navigator.hardwareConcurrency||4)>=6?2:1):Math.max(0,['low','medium','high','ultra'].indexOf(q));
+    // CPU core count alone is a poor proxy for GPU bandwidth on laptops.
+    // Reserve the extra transmission pass for explicit High and Ultra.
+    auto=q==='auto';tier=auto?(matchMedia('(pointer:coarse)').matches?0:1):Math.max(0,['low','medium','high','ultra'].indexOf(q));
     renderer.shadowMap.enabled=tier>=1;sun.castShadow=tier>=1;
     const size=[512,768,1536,2048][tier];sun.shadow.mapSize.set(size,size);
     if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}

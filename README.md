@@ -29,11 +29,13 @@ Optional environment variables (`.env` is read if present; never commit it):
 
 ## Three-floor library
 
-With the same FastAPI server running, open [/v7/](http://127.0.0.1:8000/v7/) or choose **New wing** in the Library. The Chinese-language research desk opens from the magnifier, a nearby shelf, or a room. Use room 102 for search, 201 for notes, 202 to compare saved papers, 207 for the shelf and 306 for links based on shared authors or tags. Opening a public text retrieves up to the existing extraction limit. The original source remains available where provided.
+Open [Library](http://127.0.0.1:8000/#/library) in Paper Den. The three-floor hall loads on first entry and keeps its camera position while you visit other views. Select **My Shelf** for all saved papers. The six most recent saves have clickable index plates on the left at the entrance. Paper Den draws them from the title, authors and year.
+
+**View results in library**, **Read in library** and **Compare in library** take the current results, paper or pair into the Chinese-language research desk. Use **主站详情** for the main paper record. The desk also opens from the magnifier, a nearby shelf, or a room. Use room 102 for search, 201 for notes, 202 to compare saved papers, 207 for the shelf and 306 for links based on shared authors or tags. Opening a public text retrieves up to the existing extraction limit. The original source remains available where provided.
 
 Press **F** or click **自由视角** to look around by moving the mouse. Click the target under the center dot, use **WASD** to walk, or press **Esc** to release the pointer. **M** opens the guide and **R** opens the research desk. On touchscreens, swipe to turn and use the stick to walk.
 
-The guide offers automatic, power-saving and high-quality rendering. Open [reading mode](http://127.0.0.1:8000/v7/?read) to use the desk without loading the 3D scene.
+The guide offers automatic, power-saving and high-quality rendering. [List management](http://127.0.0.1:8000/#/library/list), the [classic atrium](http://127.0.0.1:8000/#/library/classic) and the [standalone hall](http://127.0.0.1:8000/v7/) remain available. Open [reading mode](http://127.0.0.1:8000/v7/?read) to use the desk without loading the 3D scene.
 
 The desk shares the running server’s v2 SQLite library. A different installation has its own database. Use Library → List for JSON backup and transfer. No account sync is performed. Save edits before reloading the page. A standalone static server can display the scene but cannot serve the research APIs.
 

@@ -1,6 +1,6 @@
 // The 3D rooms are entry points into one Paper Den library. The v2 service
 // owns the records; only unsaved edits and transient navigation stay here.
-function researchDesk(dialog) {
+function researchDesk(dialog, onPapers = () => {}) {
   const tabs = {
     find: "检索",
     shelf: "书架",
@@ -100,6 +100,11 @@ function researchDesk(dialog) {
     heading,
     button("回到馆内", () => dialog.close(), "close"),
   );
+  const manage = button("管理资料库", () => {
+    if (hostFrame) sendHost("mode", "list");
+    else location.assign("/#/library/list");
+  });
+  header.insertBefore(manage, header.lastChild);
   const bar = el("div", null, "desk-tabs"),
     body = el("div", null, "desk-body"),
     notice = el("div", null, "desk-message");
@@ -120,6 +125,17 @@ function researchDesk(dialog) {
     }
   };
   let library = { papers: [], searches: [], comparisons: [], collections: [] };
+  // Do not mutate the host app's library snapshot or replace an active editor.
+  let refreshPage,
+    snapshotTime = 0;
+  function sync(data) {
+    if (!data) return;
+    const previous = library;
+    snapshotTime = Date.now();
+    library = { ...data, comparisons: [...data.comparisons] };
+    onPapers(library.papers);
+    if (dialog.open && refreshPage) refreshPage(previous);
+  }
   let station = -1,
     tab = "find",
     query = "",
@@ -155,6 +171,12 @@ function researchDesk(dialog) {
       const data = await res.json();
       if (!res.ok || data.status === "error")
         throw Error(data.message || "请求未完成，请重试。");
+      if (
+        url === "/search" ||
+        (method !== "GET" &&
+          (/^\/library(\/|$)/.test(url) || url === "/comparisons"))
+      )
+        sendHost("change");
       return data;
     } catch (e) {
       if (ctrl.signal.aborted) throw Error("请求超时，请稍后再试。");
@@ -167,6 +189,7 @@ function researchDesk(dialog) {
   }
   // A late response must not replace the next room, paper or search.
   function page(...items) {
+    refreshPage = null;
     ++epoch;
     tell();
     body.replaceChildren(...items);
@@ -185,13 +208,13 @@ function researchDesk(dialog) {
       if (epoch === id) page(caption(e.message), button("重试", retry, "blue"));
     }
   }
-  function show(tabName) {
+  function show(tabName, pair) {
     tab = tabName;
     for (const b of bar.children)
       b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
     if (tab === "find") find();
     else if (tab === "history") historyList();
-    else if (tab === "compare") compare();
+    else if (tab === "compare") compare(pair);
     else if (tab === "map") connections();
     else shelf();
   }
@@ -311,6 +334,14 @@ function researchDesk(dialog) {
       );
       return;
     }
+    if (hostFrame && data.search_id)
+      body.append(
+        button(
+          "在主站筛选结果 →",
+          () => sendHost("search", data.search_id),
+          "read",
+        ),
+      );
     const count = data.results.length;
     body.append(
       el(
@@ -402,6 +433,7 @@ function researchDesk(dialog) {
       entry,
       ...library.papers.filter((e) => e.paper_id !== entry.paper_id),
     ];
+    onPapers(library.papers);
   }
   function shelf() {
     const notes = tab === "notes";
@@ -413,6 +445,23 @@ function researchDesk(dialog) {
     );
     const list = el("div");
     page(row(q, collections), list);
+    refreshPage = (previous) => {
+      if (
+        previous.papers.length === library.papers.length &&
+        previous.papers.every(
+          (p, i) =>
+            p.paper_id === library.papers[i].paper_id &&
+            p.updated_at === library.papers[i].updated_at,
+        ) &&
+        JSON.stringify(previous.collections) ===
+          JSON.stringify(library.collections)
+      )
+        return;
+      const scroll = body.scrollTop;
+      if (!library.collections.some((c) => c.id === group)) group = "";
+      shelf();
+      body.scrollTop = scroll;
+    };
     if (!library.papers.length)
       return empty(
         notes
@@ -443,7 +492,18 @@ function researchDesk(dialog) {
             : "我的收藏 · " + entries.length + " 篇",
         ),
       );
-      for (const e of entries) list.append(card(e.paper, e));
+      if (!entries.length)
+        list.append(caption("没有符合条件的论文。试试其他关键词或分组。"));
+      let shown = 0;
+      const more = button("显示更多", appendPage, "choice");
+      function appendPage() {
+        more.remove();
+        for (const e of entries.slice(shown, shown + 24))
+          list.append(card(e.paper, e));
+        shown += 24;
+        if (shown < entries.length) list.append(more);
+      }
+      appendPage();
     }
     q.oninput = collections.onchange = refresh;
     refresh();
@@ -494,6 +554,11 @@ function researchDesk(dialog) {
           drafts.get(id)?.tags ?? entry?.tags.join(", ") ?? "",
           670,
         );
+        const collection = select(
+          "论文分组",
+          [["", "未分组"], ...library.collections.map((c) => [c.id, c.name])],
+          drafts.get(id)?.group ?? entry?.collection_id ?? "",
+        );
         const edit = el("section", null, "editor");
         const submit = button(
           data.saved ? "保存笔记" : "收藏并保存",
@@ -505,6 +570,8 @@ function researchDesk(dialog) {
             if (raw.length > 16 || raw.some((t) => t.length > 40))
               return tell("最多 16 个标签，每个不超过 40 字。");
             const payload = { note: note.value };
+            if (collection.value !== (data.library?.collection_id || ""))
+              payload.collection_id = collection.value;
             if (tags.value !== (data.library?.tags || []).join(", "))
               payload.tags = [...new Set(raw)];
             const old = drafts.get(id);
@@ -529,11 +596,19 @@ function researchDesk(dialog) {
         );
         const status = caption(drafts.has(id) ? "草稿只在本页保留" : "");
         note.oninput = tags.oninput = () => {
-          drafts.set(id, { note: note.value, tags: tags.value });
+          drafts.set(id, {
+            note: note.value,
+            tags: tags.value,
+            group: collection.value,
+          });
           status.textContent = "未保存 · 草稿只在本页保留";
           tell();
         };
-        edit.append(el("h3", "我的笔记"), note, tags, row(submit, status));
+        collection.onchange = note.oninput;
+        edit.append(el("h3", "我的笔记"), note, tags);
+        if (library.collections.length)
+          edit.append(row(caption("分组"), collection));
+        edit.append(row(submit, status));
         const extra = el("section");
         function evidence(d) {
           extra.replaceChildren(el("h3", "研究证据"));
@@ -612,27 +687,22 @@ function researchDesk(dialog) {
           brief,
           full,
         );
-        if (station === 15)
-          actions.append(
-            button("复制引文", async () => {
-              try {
-                await navigator.clipboard.writeText(
-                  [
-                    p.authors.join(", "),
-                    p.year,
-                    p.title,
-                    p.venue,
-                    p.doi || p.url,
-                  ]
-                    .filter(Boolean)
-                    .join(". "),
-                );
-                tell("已复制引文");
-              } catch {
-                tell("复制未成功，可以选中标题手动复制。");
-              }
-            }),
-          );
+        if (hostFrame)
+          actions.append(button("主站详情", () => sendHost("record", id)));
+        actions.append(
+          button("复制引文", async () => {
+            try {
+              await navigator.clipboard.writeText(
+                [p.authors.join(", "), p.year, p.title, p.venue, p.doi || p.url]
+                  .filter(Boolean)
+                  .join(". "),
+              );
+              tell("已复制引文");
+            } catch {
+              tell("复制未成功，可以选中标题手动复制。");
+            }
+          }),
+        );
         details.append(
           actions,
           quick,
@@ -643,6 +713,37 @@ function researchDesk(dialog) {
           extra,
         );
         page(back, details);
+        refreshPage = (previous) => {
+          const current = saved(id);
+          const groupsChanged =
+            previous.collections.length !== library.collections.length ||
+            previous.collections.some(
+              (group, i) =>
+                group.id !== library.collections[i].id ||
+                group.name !== library.collections[i].name,
+            );
+          if (
+            !groupsChanged &&
+            current?.updated_at === data.library?.updated_at &&
+            current?.note === data.library?.note
+          )
+            return;
+          if (drafts.has(id)) {
+            tell("资料库中有更新。当前草稿已保留，保存前请核对。");
+            return;
+          }
+          if (groupsChanged) {
+            reader(id);
+            return;
+          }
+          data.library = current;
+          data.saved = !!current;
+          note.value = current?.note || "";
+          tags.value = current?.tags.join(", ") || "";
+          collection.value = current?.collection_id || "";
+          submit.textContent = current ? "保存笔记" : "收藏并保存";
+          status.textContent = "已与资料库同步";
+        };
         if (editing) note.focus();
         full.onclick = scrollAfter(full.onclick, text);
         brief.onclick = scrollAfter(brief.onclick, quick);
@@ -677,8 +778,12 @@ function researchDesk(dialog) {
           2000,
           "textarea",
         );
+      const recordId = () =>
+        previous?.paper_a === a.value && previous?.paper_b === b.value
+          ? previous.id
+          : undefined;
       const key = () =>
-        [a.value, b.value, dim.value, previous?.id || ""].join("/");
+        [a.value, b.value, dim.value, recordId() || ""].join("/");
       memo.oninput = () => {
         comparisons.set(key(), memo.value);
         tell("对读草稿只在本页保留");
@@ -686,30 +791,56 @@ function researchDesk(dialog) {
       let sequence = 0;
       const save = button(
         "保存对读",
-        () =>
-          write(
+        async () => {
+          const draftKey = key();
+          const payload = {
+            id: recordId(),
+            paper_a: a.value,
+            paper_b: b.value,
+            dimension: dim.value,
+            note: memo.value,
+          };
+          const titles = {
+            paper_a_title: a.selectedOptions[0].text,
+            paper_b_title: b.selectedOptions[0].text,
+          };
+          a.disabled = b.disabled = dim.disabled = true;
+          await write(
             save,
-            () =>
-              api("/comparisons", {
-                paper_a: a.value,
-                paper_b: b.value,
-                dimension: dim.value,
-                note: memo.value,
-              }),
-            (data) => {
-              comparisons.delete(key());
-              const item = data.comparison;
-              library.comparisons.unshift({
-                ...item,
-                paper_a_title: a.selectedOptions[0].text,
-                paper_b_title: b.selectedOptions[0].text,
-              });
+            () => api("/comparisons", payload),
+            ({ comparison: item }) => {
+              sendHost("comparison", item);
+              library.comparisons = [
+                { ...item, ...titles },
+                ...library.comparisons.filter((c) => c.id !== item.id),
+              ];
+              if (memo.value !== payload.note) {
+                tell("已保存上一版，当前仍有修改。");
+                return;
+              }
+              comparisons.delete(draftKey);
               compare();
               tell("已保存对读");
             },
-          ),
+          );
+          a.disabled = b.disabled = dim.disabled = false;
+        },
         "blue",
       );
+      // A dimension change reuses the same evidence records.
+      const evidenceByPaper = new Map();
+      function getEvidence(id) {
+        if (!evidenceByPaper.has(id)) {
+          evidenceByPaper.set(
+            id,
+            api(path(id)).catch((error) => {
+              evidenceByPaper.delete(id);
+              throw error;
+            }),
+          );
+        }
+        return evidenceByPaper.get(id);
+      }
       async function refresh() {
         memo.value =
           comparisons.get(key()) ??
@@ -727,7 +858,9 @@ function researchDesk(dialog) {
         }
         evidence.replaceChildren(caption("正在提取证据…"));
         try {
-          const pair = await Promise.all([a, b].map((s) => api(path(s.value))));
+          const pair = await Promise.all(
+            [a, b].map((s) => getEvidence(s.value)),
+          );
           if (turn !== sequence) return;
           evidence.replaceChildren();
           for (const d of pair) {
@@ -806,9 +939,25 @@ function researchDesk(dialog) {
       e.returnValue = true;
     }
   });
-  return (floor, id) => {
+  // Retain an incoming draft even if fetching the record fails or is interrupted.
+  function receiveDraft(id, incoming) {
+    if (
+      incoming !== undefined &&
+      (!drafts.has(id) ||
+        drafts.get(id).note === incoming ||
+        confirm("研究台已有另一份未保存草稿。用刚才的笔记替换它吗？"))
+    ) {
+      drafts.set(id, { ...drafts.get(id), note: incoming });
+    }
+  }
+  function open(floor, id, next) {
+    if (next?.paper) receiveDraft(next.paper, next.draft);
     station = id < 0 ? -1 : floor * 8 + id;
-    const initial = id === -2 ? "shelf" : stations[station] || "find";
+    const initial = next?.comparison
+      ? "compare"
+      : id === -2
+        ? "shelf"
+        : stations[station] || "find";
     title.textContent =
       id === -2 ? "我的书架" : id < 0 ? "研究台" : rooms[floor][id];
     place.textContent =
@@ -823,17 +972,36 @@ function researchDesk(dialog) {
       result = null;
       sort = id === 0 ? "newest" : "relevance";
     }
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     const refresh = () =>
       load(
         "正在连接书架…",
-        () => api("/library"),
+        () =>
+          hostFrame && Date.now() - snapshotTime < 15000
+            ? library
+            : api("/library"),
         (data) => {
-          library = data;
-          show(initial);
+          sync(data);
+          if (next?.results) {
+            result = next.results;
+            query = result.original_query;
+            sort = result.sort || "relevance";
+          }
+          show(initial, next?.comparison);
+          if (next?.paper) reader(next.paper);
         },
         refresh,
       );
     refresh();
+  }
+  open.sync = sync;
+  open.refresh = () => {
+    const token = epoch;
+    api("/library")
+      .then((data) => {
+        if (epoch === token) sync(data);
+      })
+      .catch(() => {});
   };
+  return open;
 }

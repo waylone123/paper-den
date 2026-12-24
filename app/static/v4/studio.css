@@ -104,3 +104,10 @@ body[data-view=library]:has(#den-list[hidden]){overflow:hidden}
   #den-space .hints,#den-space[data-open=true] .rail{display:none}
   #den-space aside{inset:8px 8px auto auto;max-height:calc(100% - 16px)}
 }
+
+/* Only one library surface is interactive at a time. */
+#den-space[data-mode=gallery] > :not(#den-gallery),
+#den-space:not([data-mode=gallery]) > #den-gallery {display:none}
+#den-gallery {position:absolute;inset:0;width:100%;height:100%;border:0}
+#results-gallery {margin-top:9px;color:var(--cobalt);border-color:var(--line)}
+#den-space[data-mode=list] .modes [data-action=free] {display:none}

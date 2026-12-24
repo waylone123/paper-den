@@ -1,12 +1,14 @@
 # 环廊图书馆 · Paper Den
 
-Start the Paper Den FastAPI app as described in README.md and open /v7/. Static hosting alone only supports the scene. desk.js and desk.css implement the in-room research desk over the same /api/v2 library, search, comparison and open-text endpoints as the main app. Unsubmitted drafts stay in memory for this tab.
+Start the Paper Den FastAPI app as described in README.md and open /#/library. The existing library controller in v4/library.js mounts /v7/ as a same-origin frame on demand. The host supplies library snapshots and the desk reports changes through events on the frame element. /#/library/list and /#/library/classic remain separate modes. /v7/ works on its own as well. Static hosting alone only supports the scene. desk.js and desk.css implement the in-room research desk over the same /api/v2 library, search, comparison and open-text endpoints as the main app. Unsubmitted drafts stay in memory for this tab.
 
 plan.js describes the three floors, rooms, stair flights and routes in polar coordinates. hall.js batches geometry by material, including a procedural spine atlas, acrylic partitions and glazed skylights and views using ../v5/sky.jpg and ../v5/field.jpg (see ../v5/SOURCES.md for the CC0 credits). retro.js builds the 24 room installations, floor-specific glass galleries, and low-detail bookshelf faces. tour.js handles first-person movement, destination selection and depth-based contact shadows. The motion pass computes occlusion at the native depth-buffer resolution before scaling the finished image to the display. Run node tests/hall.cjs from the repository root. The former landscape is still available via the guide.
 
 The indoor hall batches visible instances of opaque architecture. Curtains and glass stay separate for depth sorting. Each room builds its furniture on first approach. Automatic quality scales moving frames and shading samples with recent frame times and restores full detail at rest. The guide stores the quality choice locally. The /v7/?read route loads the same desk without any 3D scripts.
 
 look.js handles pointer lock, release on exit and mouse movement in previews that disallow locking. Run `node tests/look.cjs` for these input paths.
+
+The index plates at the gallery entrance are generated locally from the six most recently saved papers. The host supplies no user text as HTML. Run `python -m pytest tests/v2/gallery_browser.py` with Playwright and Chromium installed for an isolated browser test of the desk, collection and list handoff.
 
 ## 云穹图书馆
 

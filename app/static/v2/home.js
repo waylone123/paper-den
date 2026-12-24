@@ -1200,6 +1200,7 @@
     if (!pill || !menu) return;
     pill.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (PD.studio.openShelf()) return;
       const open = menu.hidden;
       menu.hidden = !open; pill.setAttribute("aria-expanded", String(open));
       if (open) paintShelfMenu();

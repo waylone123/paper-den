@@ -15,7 +15,7 @@
     lastPayload: null, lastSearchForTerms: null, health: null,
   });
 
-  function curView() { return VIEWS.includes(String(location.hash || "").replace(/^#\/?/, "")) ? String(location.hash).replace(/^#\/?/, "") : "find"; }
+  function curView() { if (/^#\/library\/(list|classic)$/.test(location.hash)) return "library"; return VIEWS.includes(String(location.hash || "").replace(/^#\/?/, "")) ? String(location.hash).replace(/^#\/?/, "") : "find"; }
   function setHash(view) {
     const target = "#/" + view;
     if (location.hash === target) { route(); return; }
@@ -50,13 +50,18 @@
       PD.homeEngine.leave();
       window.scrollTo(0, 0);
       if (view === "compare") V.renderCompare();
-      else if (view === "library") { V.renderLibrary(); APP.refreshLibrary().then(() => { if (PD.state.view === "library") V.renderLibrary(); }); }
+      else if (view === "library") {
+        V.renderLibrary();
+        APP.refreshLibrary().then(() => {
+          if (PD.state.view === "library" && !$("#den-list").hidden) V.renderLibrary();
+        });
+      }
       else if (view === "preferences") { V.renderPreferences(); refreshHealth(); }
     }
   }
   APP.navigate = function (view) {
     if (!VIEWS.includes(view)) view = "find";
-    if (curView() === view) route(); else setHash(view);
+    setHash(view);
   };
   APP.goHome = function () { APP.navigate("find"); };
   APP.isWorkspace = function () { return PD.state.view === "find" && Boolean(PD.state.workspace); };
@@ -69,9 +74,12 @@
   // ------------------------------------------------------------------
   // Library / health / recent
   // ------------------------------------------------------------------
+  let refreshVersion = 0;
   APP.refreshLibrary = async function () {
+    const version = ++refreshVersion;
     try {
       const data = await PD.api("/library");
+      if (version !== refreshVersion) return PD.state.library;
       PD.state.library = data;
       if (PD.state.view === "library") PD.studio.refresh();
       PD.state.savedIds = new Set((data.papers || []).map((p) => p.paper_id));
@@ -254,6 +262,10 @@
     try {
       const resp = await PD.api("/searches/" + encodeURIComponent(id));
       APP.showFindOnly();
+      PD.state.lastPayload = cleanPayload({
+        ...resp, query: resp.original_query, skip_clarification: resp.broad,
+        choice: resp.choice_id ? { id: resp.choice_id, label: resp.choice_label } : undefined,
+      });
       PD.state.response = resp; PD.state.questionLang = resp.language || PD.state.questionLang || PD.state.lang;
       if (location.hash !== "#/find") history.replaceState(null, "", "#/find");
       document.querySelectorAll("#view-find").forEach(() => {});
@@ -440,10 +452,10 @@
     if (!location.hash) history.replaceState(null, "", "#/find");
     route();
     refreshHealth();
+    if (view === "library") return; // route() already requested the current shelf.
     await APP.refreshLibrary();
-    if (PD.state.view === "library") V.renderLibrary();
     if (PD.state.view === "find" && !PD.state.workspace) updateRecent();
-    // Deep-link to compare/library/preferences after library loaded
+    // Deep-link to compare after library loaded
     if (PD.state.view === "compare") V.renderCompare();
   }
 

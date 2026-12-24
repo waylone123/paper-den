@@ -285,6 +285,9 @@
     const title = $("#results-title"), message = $("#results-message");
     if (title) title.textContent = t("results.found", { q: resp.clarified && resp.choice_label ? resp.choice_label : (resp.resolved_query || resp.original_query) });
     if (message) message.textContent = resp.message;
+    const inHall = $("#results-gallery");
+    inHall.textContent = PD.state.lang === "zh" ? "在馆内查看结果 →" : "View results in library →";
+    inHall.onclick = () => PD.studio.showGallery({ results: resp });
     const list = $("#results-list");
     if (list) list.innerHTML = resp.results.slice(0, PD.state.visibleCount).map((p, i) => resultItemHTML(p, i + 1)).join("");
     const more = $("#load-more");
@@ -578,6 +581,7 @@
               <button type="button" class="pill save-btn ${saved ? "saved" : ""}" id="sheet-save" aria-pressed="${saved}">${PD.icon(saved ? "check" : "bookmark")}<span>${esc(saved ? t("detail.saved") : t("detail.save"))}</span></button>
               <button type="button" class="pill ${PD.state.compare.a === p.id ? "cobalt" : ""}" id="sheet-a" aria-pressed="${PD.state.compare.a === p.id}">${esc(PD.state.compare.a === p.id ? t("detail.aSet") : t("detail.addA"))}</button>
               <button type="button" class="pill ${PD.state.compare.b === p.id ? "cobalt" : ""}" id="sheet-b" aria-pressed="${PD.state.compare.b === p.id}">${esc(PD.state.compare.b === p.id ? t("detail.bSet") : t("detail.addB"))}</button>
+              <button type="button" class="pill cobalt" id="sheet-gallery">${esc(PD.state.lang === "zh" ? "在馆内阅读" : "Read in library")}${PD.icon("arrow")}</button>
               <button type="button" class="box" id="sheet-copy">${esc(t("detail.copyCitation"))}</button>
               ${linkButtons.join("")}
             </div>
@@ -624,11 +628,18 @@
     });
     $("#sheet-a", root)?.addEventListener("click", (e) => PD.app.setCompareSlot("a", p, e.currentTarget, { fromSheet: true }));
     $("#sheet-b", root)?.addEventListener("click", (e) => PD.app.setCompareSlot("b", p, e.currentTarget, { fromSheet: true }));
+    $("#sheet-gallery", root)?.addEventListener("click", () => {
+      const note = $("#sheet-note", root);
+      const draft = note && note.value !== note.defaultValue ? note.value : undefined;
+      PD.studio.showGallery({ paper: p.id, draft });
+    });
     $("#sheet-copy", root)?.addEventListener("click", () => PD.copy(PD.citationText(p), t("detail.copied")));
     $("#sheet-save-note", root)?.addEventListener("click", async () => {
       const ta = $("#sheet-note", root); const hint = $("#sheet-note-hint", root);
       if (hint) hint.textContent = t("common.loading");
-      const ok = await PD.app.saveNote(p.id, ta ? ta.value : "");
+      const submitted = ta ? ta.value : "";
+      const ok = await PD.app.saveNote(p.id, submitted);
+      if (ok && ta) ta.defaultValue = submitted;
       if (hint) hint.textContent = ok ? t("detail.noteSaved") : t("toast.failed");
     });
     $("#qr-refresh", root)?.addEventListener("click", () => V.loadQuickRead(p.id));
@@ -930,7 +941,7 @@
     html += `<div class="cmp-save">
         <label for="cmp-note">${esc(t("compare.noteLabel"))}</label>
         <textarea id="cmp-note" maxlength="2000" placeholder="${esc(t("compare.notePlaceholder"))}">${esc(cmp.note || "")}</textarea>
-        <div class="row"><button type="button" class="pill black" id="cmp-save">${esc(t("compare.save"))}</button><span class="quickread-note" id="cmp-save-hint"></span></div>
+        <div class="row"><button type="button" class="pill black" id="cmp-save">${esc(t("compare.save"))}</button><button type="button" class="box" id="cmp-gallery">${esc(zh ? "在馆内对读" : "Compare in library")}</button><span class="quickread-note" id="cmp-save-hint"></span></div>
       </div>`;
     root.innerHTML = html;
     bindCompareStatic(root);
@@ -954,6 +965,13 @@
       const slot = b.dataset.cmpRead || b.dataset.cmpOpen; const id = PD.state.compare[slot]; if (id) PD.app.openPaper(id, b);
     }));
     $("#cmp-note", root)?.addEventListener("input", (e) => { PD.state.compare.note = e.target.value; });
+    $("#cmp-gallery", root)?.addEventListener("click", () => {
+      const { a, b, dimension, note, id } = PD.state.compare;
+      PD.studio.showGallery({ comparison: {
+        paper_a: a, paper_b: b, dimension, note, id,
+        paper_a_title: V.paperOf(a)?.title, paper_b_title: V.paperOf(b)?.title,
+      } });
+    });
     $("#cmp-save", root)?.addEventListener("click", async () => {
       const cmp = PD.state.compare; if (!cmp.a || !cmp.b) return;
       if (cmp.a === cmp.b) { PD.toast(t("compare.needTwo")); return; }
@@ -1064,6 +1082,7 @@
   V.renderLibrary = function () {
     const root = $("#den-list"); if (!root) return;
     PD.studio.render();
+    if (root.hidden) return;
     const lib = PD.state.library || { papers: [], collections: [], comparisons: [], searches: [], count: 0 };
     const zh = PD.state.lang === "zh";
     const filter = PD.state.libCollection || "all";
@@ -1088,7 +1107,7 @@
         <div class="lib-card-top"><div class="lib-thumb">${thumbSVG(vol, 40, 54)}</div><div><h3><button type="button" data-lib-open>${esc(p.title)}</button></h3><p class="lib-card-meta">${esc([PD.formatAuthors(p.authors || [], 3), p.year, p.venue || PD.host(p.url), typeLabel(p)].filter(Boolean).join(" · "))}</p></div></div>
         <textarea class="lib-note" maxlength="4000" placeholder="${esc(t("library.notePlaceholder"))}" aria-label="${zh ? "笔记" : "Note"}">${esc(it.note || "")}</textarea>
         <div class="lib-card-foot"><select aria-label="${zh ? "分组" : "Collection"}" data-lib-col><option value="">${esc(zh ? "未分组" : "No collection")}</option>${lib.collections.map((c) => `<option value="${esc(c.id)}" ${it.collection_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select><span class="quickread-note">${esc(dateText(it.saved_at))}</span></div>
-        <div class="lib-card-actions"><button type="button" class="box" data-lib-save-note>${esc(t("library.saveNote"))}</button><button type="button" class="box ${cmp.a === p.id ? "is-active" : ""}" data-lib-a>${cmp.a === p.id ? esc(t("detail.aSet")) : esc(t("detail.addA"))}</button><button type="button" class="box ${cmp.b === p.id ? "is-active" : ""}" data-lib-b>${cmp.b === p.id ? esc(t("detail.bSet")) : esc(t("detail.addB"))}</button><button type="button" class="box danger" data-lib-remove>${esc(t("library.unsave"))}</button></div>
+        <div class="lib-card-actions"><button type="button" class="box" data-lib-gallery>${esc(zh ? "在馆内阅读" : "Read in library")}</button><button type="button" class="box" data-lib-save-note>${esc(t("library.saveNote"))}</button><button type="button" class="box ${cmp.a === p.id ? "is-active" : ""}" data-lib-a>${cmp.a === p.id ? esc(t("detail.aSet")) : esc(t("detail.addA"))}</button><button type="button" class="box ${cmp.b === p.id ? "is-active" : ""}" data-lib-b>${cmp.b === p.id ? esc(t("detail.bSet")) : esc(t("detail.addB"))}</button><button type="button" class="box danger" data-lib-remove>${esc(t("library.unsave"))}</button></div>
       </article>`;
     }).join("")}</div>`;
     html += `</section>`;
@@ -1143,6 +1162,9 @@
       const paper = it && it.paper || paperOf(pid);
       card.querySelector("[data-lib-open]")?.addEventListener("click", (e) => { if (paper) PD.app.openPaper(pid, e.currentTarget); });
       const ta = card.querySelector(".lib-note");
+      card.querySelector("[data-lib-gallery]").onclick = () => {
+        PD.studio.showGallery({ paper: pid, draft: ta.value !== ta.defaultValue ? ta.value : undefined });
+      };
       card.querySelector("[data-lib-save-note]")?.addEventListener("click", async () => {
         const ok = await PD.app.saveNote(pid, ta ? ta.value : "");
         if (ok) { PD.toast(t("detail.noteSaved")); PD.state.library = await PD.app.refreshLibrary(); V.renderLibrary(); }

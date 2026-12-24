@@ -2,6 +2,7 @@
   const T = window.THREE,
     $ = (s) => document.querySelector(s),
     canvas = $("canvas");
+  let visible = true;
   let renderer;
   try {
     renderer = new T.WebGLRenderer({ canvas, antialias: false });
@@ -148,6 +149,7 @@
     }
   }
   function resize() {
+    if (!visible || !innerWidth || !innerHeight) return;
     const scale = Math.min(
       devicePixelRatio,
       Math.sqrt(
@@ -187,7 +189,14 @@
     quality.blur();
   };
   setQuality();
-  onresize = resize;
+  let resizeRequest;
+  onresize = () => {
+    if (!resizeRequest)
+      resizeRequest = requestAnimationFrame(() => {
+        resizeRequest = 0;
+        resize();
+      });
+  };
   resize();
   document.body.dataset.ready = "1";
   const nav = $("nav"),
@@ -255,17 +264,67 @@
     hint.textContent = help();
   }
   function animate() {
-    if (!raf) raf = requestAnimationFrame(frame);
+    if (visible && !raf) raf = requestAnimationFrame(frame);
   }
-  const desk = researchDesk(dialog);
-  function panel(f, id) {
+  const shelfButton = $("#shelf");
+  shelfButton.hidden = false;
+  if (hostFrame) {
+    shelfButton.querySelector("span").textContent = "资料库";
+    shelfButton
+      .querySelector("path")
+      .setAttribute("d", "M3 6h18M3 12h18M3 18h18");
+    shelfButton.querySelector("b").hidden = true;
+    shelfButton.setAttribute("aria-label", "管理资料库");
+    shelfButton.removeAttribute("aria-haspopup");
+  }
+  const desk = researchDesk(dialog, (papers) => {
+    shelfButton.querySelector("b").textContent = papers.length;
+    if (hall.setPapers(papers)) animate();
+  });
+  shelfButton.onclick = () =>
+    hostFrame ? sendHost("mode", "list") : panel(Math.round(pos[2]), -2);
+  function panel(f, id, next) {
     look.stop();
     keys.clear();
     release();
     drag = null;
     menuOpen(false);
     cancel();
-    desk(f, id);
+    desk(f, id, next);
+  }
+  window.paperDenHall = {
+    sync: desk.sync,
+    open(next) {
+      panel(Math.round(pos[2]), next.paper || next.shelf ? -2 : -1, next);
+    },
+    visible(active) {
+      if (visible === active) return;
+      visible = active;
+      if (active) {
+        resize();
+        if (trip) animate();
+        return;
+      }
+      look.stop();
+      menuOpen(false);
+      keys.clear();
+      release();
+      drag = null;
+      clearTimeout(settle);
+      cancelAnimationFrame(raf);
+      raf = last = 0;
+    },
+  };
+  if (!hostFrame) desk.refresh();
+  if (hostFrame) {
+    $("#display a").onclick = (e) => {
+      e.preventDefault();
+      document.body.classList.add("reading");
+      panel(Math.round(pos[2]), -1);
+    };
+    dialog.addEventListener("close", () =>
+      document.body.classList.remove("reading"),
+    );
   }
   $("#research").hidden = false;
   $("#research").onclick = () =>
@@ -537,6 +596,10 @@
     const [a, r, h] = pos,
       f = Math.round(h);
     const { direction: v, origin: o } = ray.ray;
+    if (r >= 7.57 && r <= 9.59 && f === 0) {
+      const paper = hall.paperAt(ray);
+      if (paper) return panel(f, -2, { paper });
+    }
     if (r >= 7.57 && r <= 9.59 && hall.hitsBooks(ray)) {
       panel(f, -2);
       return;
