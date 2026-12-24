@@ -372,9 +372,15 @@ def test_gallery_and_workspace_share_the_library(settings, fake_sources):
     with TestClient(create_app(settings)) as client:
         page = client.get("/v7/")
         assert page.status_code == 200 and 'id="research"' in page.text
-        for asset in ("v7/desk.js", "v7/desk.css", "v4/three.min.js", "v5/sky.jpg", "v6/layout.json"):
+        for asset in ("v7/desk.js", "v7/desk.css", "v7/three.min.js", "v7/sky.jpg", "v7/field.jpg"):
             assert client.get("/" + asset).status_code == 200
-        assert "/v7/" in client.get("/static/v4/library.js").text
+        assert "/v7/" in client.get("/static/v2/library.js").text
+        assert all(word not in page.text for word in ("?tide", "经典馆", "../v4/"))
+        assert client.get("/static/v4/library.js").status_code == 404
+        for version in ("v4", "v5", "v6"):
+            for suffix in ("/", "/index.html"):
+                old = client.get("/" + version + suffix, follow_redirects=False)
+                assert old.status_code == 308 and old.headers["location"] == "/#/library"
         paper = client.post("/api/v2/search", json={"query": "睡眠不足对记忆力的影响"}).json()["results"][0]
         pid = paper["id"]
         payload = {"paper_id": pid, "note": "复查研究方法", "tags": ["记忆力"]}

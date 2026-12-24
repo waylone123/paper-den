@@ -151,7 +151,12 @@ function researchDesk(dialog, onPapers = () => {}) {
     notice.textContent = text;
   };
   const path = (id) => "/papers/" + encodeURIComponent(id);
-  async function api(url, payload, method = payload ? "POST" : "GET") {
+  async function api(
+    url,
+    payload,
+    method = payload ? "POST" : "GET",
+    headers = {},
+  ) {
     const ctrl = new AbortController();
     const timeout = setTimeout(() => ctrl.abort(), 60000);
     try {
@@ -161,7 +166,7 @@ function researchDesk(dialog, onPapers = () => {}) {
         cache: "no-store",
         ...(payload
           ? {
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", ...headers },
               body: JSON.stringify(payload),
             }
           : {}),
@@ -435,6 +440,103 @@ function researchDesk(dialog, onPapers = () => {}) {
     ];
     onPapers(library.papers);
   }
+  // The existing research endpoint only accepts local, same-origin requests.
+  function askAbstracts() {
+    const form = el("form", null, "abstracts");
+    form.autocomplete = "off";
+    const sources = el("fieldset");
+    sources.append(el("legend", "选择 1 到 4 篇收藏"));
+    const papers = library.papers.slice();
+    for (const entry of papers) {
+      const label = el("label");
+      const check = el("input");
+      check.type = "checkbox";
+      check.value = entry.paper_id;
+      check.checked = entry === papers[0];
+      label.append(check, entry.paper.title);
+      sources.append(label);
+    }
+    const provider = select(
+      "服务商",
+      [
+        ["openai", "OpenAI"],
+        ["gemini", "Google Gemini"],
+      ],
+      "openai",
+    );
+    const model = input("模型 ID", "", 80);
+    model.pattern = "[a-zA-Z0-9._\\-]{1,80}";
+    const key = input("API key", "", 1024);
+    key.type = "password";
+    key.autocomplete = "off";
+    const question = input("这些研究的结论有何不同？", "", 1400, "textarea");
+    model.required = key.required = question.required = true;
+    const send = el("button", "发送给所选服务", "blue");
+    send.type = "submit";
+    const answer = el("div");
+    answer.setAttribute("role", "status");
+    form.append(
+      sources,
+      row(provider, model),
+      key,
+      question,
+      caption(
+        "提交时会将问题、所选标题和摘要发给服务商，可能产生费用。密钥仅用于本次请求，笔记不会发送。",
+      ),
+      send,
+    );
+    const token = page(
+      button("← 返回书架", shelf),
+      el("h3", "AI 研读"),
+      form,
+      answer,
+    );
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const ids = Array.from(
+        sources.querySelectorAll("input:checked"),
+        (item) => item.value,
+      );
+      if (!ids.length || ids.length > 4) return tell("请选择 1 到 4 篇。");
+      if (send.disabled) return;
+      const payload = {
+        provider: provider.value,
+        model: model.value.trim(),
+        paper_ids: ids,
+        question: question.value.trim(),
+      };
+      const secret = key.value.trim();
+      key.value = "";
+      send.disabled = true;
+      tell("正在阅读摘要…");
+      answer.replaceChildren();
+      try {
+        const data = await api("/studio/ask", payload, "POST", {
+          "X-Den-Key": secret,
+        });
+        if (epoch !== token) return;
+        tell();
+        answer.append(
+          el("p", data.answer),
+          caption("请对照原始来源核实回答。"),
+        );
+        ids.forEach((id, index) => {
+          const paper = papers.find((p) => p.paper_id === id);
+          answer.append(
+            button(
+              "[" + (index + 1) + "] " + paper.paper.title,
+              () => reader(id),
+              "choice",
+            ),
+          );
+        });
+      } catch (error) {
+        if (epoch === token) tell(error.message);
+      } finally {
+        send.disabled = false;
+      }
+    };
+  }
   function shelf() {
     const notes = tab === "notes";
     const q = input("筛选标题、作者、笔记或标签", filter);
@@ -444,7 +546,14 @@ function researchDesk(dialog, onPapers = () => {}) {
       group,
     );
     const list = el("div");
-    page(row(q, collections), list);
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(
+      location.hostname,
+    );
+    const ask =
+      local && !notes && library.papers.length
+        ? button("AI 研读", askAbstracts)
+        : null;
+    page(row(q, collections, ask), list);
     refreshPage = (previous) => {
       if (
         previous.papers.length === library.papers.length &&
@@ -608,7 +717,50 @@ function researchDesk(dialog, onPapers = () => {}) {
         edit.append(el("h3", "我的笔记"), note, tags);
         if (library.collections.length)
           edit.append(row(caption("分组"), collection));
+        const others = library.papers.filter((entry) => entry.paper_id !== id);
+        if (others.length) {
+          const source = select(
+            "引用收藏的论文",
+            others.map((e) => [e.paper_id, e.paper.title]),
+            others[0].paper_id,
+          );
+          edit.append(
+            row(
+              source,
+              button("插入引文", () => {
+                const cited = saved(source.value)?.paper;
+                if (!cited) return tell("收藏已变更，请重新打开论文。");
+                appendNote(
+                  [
+                    cited.authors.join(", "),
+                    cited.year,
+                    cited.title,
+                    cited.doi || cited.url,
+                  ]
+                    .filter(Boolean)
+                    .join(". "),
+                );
+              }),
+            ),
+          );
+        }
         edit.append(row(submit, status));
+        function appendNote(text) {
+          const addition = (note.value ? "\n\n" : "") + text;
+          if (addition.length + note.value.length > note.maxLength) {
+            tell("加入后会超过 4000 字，请先缩短笔记。");
+            return;
+          }
+          note.setRangeText(
+            addition,
+            note.value.length,
+            note.value.length,
+            "end",
+          );
+          note.dispatchEvent(new Event("input", { bubbles: true }));
+          note.focus();
+          note.scrollTop = note.scrollHeight;
+        }
         const extra = el("section");
         function evidence(d) {
           extra.replaceChildren(el("h3", "研究证据"));
@@ -618,7 +770,21 @@ function researchDesk(dialog, onPapers = () => {}) {
               el("strong", label),
               el("p", item?.text || "来源未报告"),
             );
-            if (item?.location) extra.append(caption(item.location));
+            if (item?.text) {
+              const source = [p.title, p.year, item.location]
+                .filter(Boolean)
+                .join(" · ");
+              extra.append(
+                row(
+                  caption(item.location || ""),
+                  button("摘录到笔记", () =>
+                    appendNote(
+                      "【" + label + "】" + item.text + "\n— " + source,
+                    ),
+                  ),
+                ),
+              );
+            }
           }
         }
         evidence(data);
@@ -895,7 +1061,7 @@ function researchDesk(dialog, onPapers = () => {}) {
   function connections() {
     page(
       el("h3", "论文关联"),
-      caption("选择一篇收藏，查看有相同标签或共同作者的论文。"),
+      caption("选择一篇收藏，查看笔记引用、相同标签或共同作者的论文。"),
     );
     if (!library.papers.length)
       return empty("收藏论文后，在笔记里添加标签即可建立关联。");
@@ -919,6 +1085,8 @@ function researchDesk(dialog, onPapers = () => {}) {
       for (const e of library.papers) {
         if (e === current) continue;
         const matches = [
+          ...(current.note?.includes(e.paper.title) ? ["笔记引用"] : []),
+          ...(e.note?.includes(current.paper.title) ? ["被引用"] : []),
           ...e.tags.filter((t) => current.tags.includes(t)).map((t) => "#" + t),
           ...e.paper.authors.filter((a) => current.paper.authors.includes(a)),
         ];

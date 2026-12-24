@@ -15,7 +15,12 @@
     lastPayload: null, lastSearchForTerms: null, health: null,
   });
 
-  function curView() { if (/^#\/library\/(list|classic)$/.test(location.hash)) return "library"; return VIEWS.includes(String(location.hash || "").replace(/^#\/?/, "")) ? String(location.hash).replace(/^#\/?/, "") : "find"; }
+  function curView() {
+    if (location.hash === "#/library/classic") history.replaceState(history.state, "", "#/library");
+    if (location.hash === "#/library/list") return "library";
+    const view = location.hash.replace(/^#\/?/, "");
+    return VIEWS.includes(view) ? view : "find";
+  }
   function setHash(view) {
     const target = "#/" + view;
     if (location.hash === target) { route(); return; }
@@ -420,7 +425,11 @@
       }
     });
     // Language re-render
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
+      if (PD.state.theme === "system") PD.applyTheme("system", { silent: true });
+    });
     PD.on("langchange", () => {
+      PD.applyTheme(PD.state.theme, { silent: true });
       const qi = $("#query-input"); if (qi) { qi.placeholder = t("home.searchPlaceholder"); qi.setAttribute("aria-label", t("home.searchLabel")); }
       const v = PD.state.view;
       if (v === "find" && PD.state.workspace) {

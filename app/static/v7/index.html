@@ -24,8 +24,7 @@
         overflow: hidden;
         user-select: none;
       }
-      canvas,
-      #pins {
+      canvas {
         position: fixed;
         inset: 0;
         width: 100%;
@@ -49,7 +48,7 @@
         justify-content: center;
         gap: 8px;
         padding: 0 16px;
-        border-radius: 32px;
+        border-radius: 9px;
         height: 44px;
         font-weight: 600;
       }
@@ -71,7 +70,7 @@
           #c4effbcc
         );
         border: 1px solid #fff;
-        border-radius: 26px;
+        border-radius: 8px;
         box-shadow:
           inset 0 -2px 4px #8ac6d45c,
           0 5px 22px #00457626;
@@ -87,8 +86,7 @@
           0 3px 10px #008cd333;
       }
       header,
-      footer,
-      #pins {
+      footer {
         pointer-events: none;
       }
       button,
@@ -150,7 +148,7 @@
       nav button {
         justify-content: start;
         padding: 0 10px;
-        border-radius: 14px;
+        border-radius: 6px;
         background: #ffffff73;
         font-size: 14px;
         gap: 9px;
@@ -163,26 +161,15 @@
         font: 500 11px system-ui;
         opacity: 0.72;
       }
-      #aisle {
-        display: flex;
-        gap: 6px;
-        margin: 10px 0 0;
-        border-top: 1px solid #fff;
-        padding-top: 10px;
-      }
       select {
         min-width: 0;
         flex: 1;
         color: inherit;
         background: #fff9;
         border: 1px solid white;
-        border-radius: 13px;
+        border-radius: 6px;
         padding: 0 6px;
         font: inherit;
-      }
-      #aisle button {
-        justify-content: center;
-        font-size: 13px;
       }
       .settings {
         display: flex;
@@ -197,36 +184,6 @@
       }
       input {
         accent-color: #008ecf;
-      }
-      #pins button {
-        position: absolute;
-        transform: translate(-50%, -100%);
-        height: 34px;
-        font-size: 13px;
-        padding: 0 13px 0 8px;
-        white-space: nowrap;
-      }
-      #pins button:before {
-        content: "";
-        width: 10px;
-        height: 10px;
-        border-radius: 100%;
-        background: radial-gradient(
-          circle at 35% 22%,
-          white,
-          #45e5ff 27%,
-          #0876d1 70%
-        );
-        box-shadow: 0 0 0 2px white;
-      }
-      #pins button:after {
-        content: "";
-        position: absolute;
-        bottom: -26px;
-        height: 25px;
-        width: 1px;
-        background: white;
-        left: 50%;
       }
       footer {
         position: fixed;
@@ -324,10 +281,9 @@
       .indoor dialog {
         background: linear-gradient(
           172deg,
-          #fffffffa,
-          #eefcffda 49%,
-          #c1e9f4d4 52%,
-          #e4fbffdc
+          #ffffffed,
+          #ebfaffb8 52%,
+          #dcf8fdd9
         );
         box-shadow:
           inset 0 -2px 4px #76a4c74d,
@@ -336,13 +292,7 @@
       .indoor .blue,
       .indoor button:hover,
       .indoor button[aria-expanded="true"] {
-        background: linear-gradient(
-          #befaff,
-          #4fb3f6 46%,
-          #087dc5 50%,
-          #1565b0 81%,
-          #3bbce4
-        );
+        background: linear-gradient(#339cd9, #106fac 52%, #1264a1);
         color: white;
         box-shadow:
           inset 0 1px 2px white,
@@ -359,7 +309,7 @@
         justify-content: start;
       }
       .indoor nav button {
-        border-radius: 14px;
+        border-radius: 6px;
         font-weight: 500;
       }
       .indoor nav h3 {
@@ -436,16 +386,15 @@
     </style>
     <link rel="stylesheet" href="desk.css" />
   </head>
-  <body>
+  <body class="indoor">
     <canvas></canvas>
-    <div id="pins" class="quiet"></div>
     <header>
       <div class="glass" id="location">
         <i class="blue"
           ><svg viewBox="0 0 24 24">
             <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" /></svg
         ></i>
-        <div><small>PAPER DEN</small><span>潮汐书庭</span></div>
+        <div><small>PAPER DEN</small><span>1F · 温室书廊</span></div>
       </div>
       <div>
         <button
@@ -485,11 +434,6 @@
     </header>
     <nav class="glass" hidden>
       <div></div>
-      <section id="aisle">
-        <select aria-label="书架排号"></select
-        ><button id="row" class="blue">前往</button
-        ><button id="terrace">星环露台</button>
-      </section>
       <section id="display" hidden>
         <label for="quality">画质</label>
         <select id="quality">
@@ -500,8 +444,8 @@
         <a href="?read">纯阅读模式</a>
       </section>
       <section class="settings">
-        <label><input type="checkbox" />快速抵达</label
-        ><label><input id="signs" type="checkbox" />显示区域标记</label>
+        <label><input type="checkbox" />快速抵达</label>
+        <a href="/#/library/list">管理分组与备份</a>
       </section>
     </nav>
     <i id="sight" aria-hidden="true" hidden></i>
@@ -515,7 +459,7 @@
       >
         <span>自由视角</span><kbd>F</kbd>
       </button>
-      <span class="glass" id="hint">正在打开云穹图书馆…</span
+      <span class="glass" id="hint">正在打开环廊图书馆…</span
       ><button class="blue" id="skip" hidden>抵达</button>
     </footer>
     <div class="glass" id="stick"><i class="blue"></i></div>
@@ -533,51 +477,17 @@
       function sendHost(name, detail) {
         hostFrame?.dispatchEvent(new CustomEvent("den-" + name, { detail }));
       }
-      const landscape = new URLSearchParams(location.search).has("tide");
-      const reading =
-        !landscape && new URLSearchParams(location.search).has("read");
-      if (!landscape) {
-        document.body.classList.add("indoor");
-        document.querySelector("#location span").textContent = "1F · 温室书廊";
-        document.querySelector("#hint").textContent = "正在打开图书馆…";
-      }
-      const link = document.createElement("a");
-      link.href = landscape ? "./" : "?tide";
-      link.textContent = landscape ? "返回环廊图书馆" : "前往潮汐书庭与旧馆";
       if (hostFrame) {
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent += " ↗";
+        document.querySelector(".settings a").onclick = (e) => {
+          e.preventDefault();
+          sendHost("mode", "list");
+        };
       }
-      document.querySelector("nav").append(link);
-      if (!landscape) {
-        const main = document.createElement("a");
-        const nav = document.querySelector("nav");
-        function modeLink(a, mode, label) {
-          a.href = "/#/library/" + mode;
-          a.textContent = label;
-          if (hostFrame)
-            a.onclick = (e) => {
-              e.preventDefault();
-              sendHost("mode", mode);
-            };
-        }
-        modeLink(main, "list", "管理分组与备份");
-        const classic = document.createElement("a");
-        modeLink(classic, "classic", "前往经典馆");
-        nav.append(classic);
-        const settings = document.querySelector(".settings");
-        settings.append(main);
-      }
+      const reading = new URLSearchParams(location.search).has("read");
       if (reading) document.body.classList.add("reading");
       const scripts = reading
         ? ["desk", "reading"]
-        : [
-            "../v4/three.min",
-            ...(landscape
-              ? ["map", "world", "view"]
-              : ["plan", "retro", "hall", "desk", "look", "tour"]),
-          ];
+        : ["three.min", "plan", "retro", "hall", "desk", "look", "tour"];
       for (const name of scripts) {
         const script = document.createElement("script");
         script.async = false;

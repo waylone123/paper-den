@@ -207,8 +207,6 @@
     stick = $("#stick"),
     quick = $("input"),
     label = $("#location span");
-  $("#aisle").remove();
-  $("#signs").parentElement.remove();
   quick.checked = matchMedia("(prefers-reduced-motion:reduce)").matches;
   const help = () =>
     look.active()

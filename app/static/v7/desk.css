@@ -16,7 +16,7 @@ body:has(#desk[open]) :is(header, footer, #stick, nav) {
   overflow: hidden;
   padding: 0;
   text-align: left;
-  border-radius: 25px;
+  border-radius: 12px;
   user-select: text;
   color: #123d57;
   border: 1px solid white;
@@ -68,7 +68,7 @@ body:has(#desk[open]) :is(header, footer, #stick, nav) {
 }
 #desk button,
 #desk a {
-  border-radius: 19px;
+  border-radius: 7px;
   min-height: 36px;
   height: auto;
   font-size: 13px;
@@ -134,7 +134,7 @@ body:has(#desk[open]) :is(header, footer, #stick, nav) {
   margin: 4px 0;
   padding: 11px 13px;
   font: inherit;
-  border-radius: 13px;
+  border-radius: 7px;
   border: 1px solid #afdbe9;
   background: #fff;
   color: inherit;
@@ -166,7 +166,7 @@ body:has(#desk[open]) :is(header, footer, #stick, nav) {
 #desk .reader .editor {
   margin: 16px 0;
   padding: 15px;
-  border-radius: 16px;
+  border-radius: 7px;
   background: #c8ebf37d;
 }
 #desk .reader h3 {
@@ -178,7 +178,7 @@ body:has(#desk[open]) :is(header, footer, #stick, nav) {
 }
 #desk .choice {
   width: 100%;
-  border-radius: 14px;
+  border-radius: 7px;
   justify-content: flex-start;
   margin: 4px 0;
   text-align: left;
@@ -187,7 +187,7 @@ body:has(#desk[open]) :is(header, footer, #stick, nav) {
 #desk .record {
   margin: 10px 0;
   padding: 13px 16px;
-  border-radius: 16px;
+  border-radius: 7px;
   border: 1px solid #fff;
   background: #ffffffcf;
 }
@@ -254,7 +254,7 @@ body:has(#desk[open]) :is(header, footer, #stick, nav) {
     right: 2vw;
     width: 96vw;
     max-height: 94dvh;
-    border-radius: 20px;
+    border-radius: 12px;
   }
   #desk .desk-head {
     padding: 15px 17px 10px;
@@ -321,7 +321,7 @@ body.reading > :not(dialog) {
   background: linear-gradient(#26abe2, #056dbe);
   color: white;
   padding: 2px 7px;
-  border-radius: 15px;
+  border-radius: 7px;
   font-size: 12px;
 }
 #shelf b:empty {
@@ -370,4 +370,23 @@ body.reading > :not(dialog) {
   #desk .desk-head {
     padding-inline: 10px;
   }
+}
+#desk .abstracts fieldset {
+  margin: 12px 0;
+  max-height: 160px;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid #afdbe9;
+  border-radius: 7px;
+}
+#desk .abstracts label {
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  align-items: baseline;
+  cursor: pointer;
+}
+#desk .abstracts input[type="checkbox"] {
+  width: auto;
+  flex-shrink: 0;
 }

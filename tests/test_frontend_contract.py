@@ -38,7 +38,7 @@ def test_shell_exposes_the_confirmed_v2_navigation_language_theme_and_workspace_
         assert needle in html, needle
     # All scripts are local, ordered, and there is no legacy Ask/Papers switch or external asset host.
     scripts = [line.split('src="', 1)[1].split('"', 1)[0] for line in html.splitlines() if "<script" in line and 'src="' in line]
-    assert scripts == ["/static/v2/core.js", "/static/v2/home.js", "/static/v2/views.js", "/static/v2/companions.js", "/static/v4/library.js", "/static/v2/app.js"]
+    assert scripts == ["/static/v2/core.js", "/static/v2/home.js", "/static/v2/views.js", "/static/v2/companions.js", "/static/v2/library.js", "/static/v2/liquid-glass.js", "/static/v2/app.js"]
     assert "fonts.googleapis" not in html and "images.higgs" not in html and "cdn." not in html
     assert "Ask a question" not in html and 'data-mode="ask"' not in html
 

@@ -35,9 +35,9 @@ Open [Library](http://127.0.0.1:8000/#/library) in Paper Den. The three-floor ha
 
 Press **F** or click **自由视角** to look around by moving the mouse. Click the target under the center dot, use **WASD** to walk, or press **Esc** to release the pointer. **M** opens the guide and **R** opens the research desk. On touchscreens, swipe to turn and use the stick to walk.
 
-The guide offers automatic, power-saving and high-quality rendering. [List management](http://127.0.0.1:8000/#/library/list), the [classic atrium](http://127.0.0.1:8000/#/library/classic) and the [standalone hall](http://127.0.0.1:8000/v7/) remain available. Open [reading mode](http://127.0.0.1:8000/v7/?read) to use the desk without loading the 3D scene.
+The [glass controls](docs/liquid-glass.md) are part of the main workspace. The guide offers automatic, power-saving and high-quality rendering. [List management](http://127.0.0.1:8000/#/library/list) and the [standalone hall](http://127.0.0.1:8000/v7/) use the same collection. Earlier library bookmarks redirect to this hall. Open [reading mode](http://127.0.0.1:8000/v7/?read) to use the desk without loading the 3D scene.
 
-The desk shares the running server’s v2 SQLite library. A different installation has its own database. Use Library → List for JSON backup and transfer. No account sync is performed. Save edits before reloading the page. A standalone static server can display the scene but cannot serve the research APIs.
+The desk shares the running server’s v2 SQLite library. A different installation has its own database. Choose 资料库 in the hall for JSON backup and transfer. No account sync is performed. Save edits before reloading the page. A standalone static server can display the scene but cannot serve the research APIs.
 
 ## What you can do
 

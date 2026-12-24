@@ -198,8 +198,8 @@ function buildHall(T, renderer) {
   // Use the same two photographic panoramas in the light well, windows and reflections.
   const loader = new T.TextureLoader();
   const refresh = () => window.dispatchEvent(new Event("resize"));
-  const sky = loader.load("../v5/sky.jpg", refresh);
-  const field = loader.load("../v5/field.jpg", refresh);
+  const sky = loader.load("sky.jpg", refresh);
+  const field = loader.load("field.jpg", refresh);
   for (const map of [sky, field]) {
     map.wrapS = T.MirroredRepeatWrapping;
     map.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);

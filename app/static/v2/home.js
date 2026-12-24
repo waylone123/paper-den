@@ -281,7 +281,6 @@
         <span class="face page1">${pageInner(vol)}</span>
         <span class="face face-front"><span class="cv">${coverInner(vol)}</span><span class="inside"><span>PAPER DEN<br>FIELD NOTES<br>${vol.num}</span></span></span>`;
       stage.appendChild(btn);
-      const start = ringPoint(0.5, 500, 500);
       E.books.push({
         el: btn, shadow, vol: i, c: { x: 500, y: 450, z: 0, rx: 0, ry: 0, rz: vol.tilt, s: .15, open: 0 },
         v: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, s: 0, open: 0 }, t: {}, visible: true, depth: .6 + ((Math.sin(i * 91.7) * .5 + .5) * .8),
@@ -387,9 +386,10 @@
   function updateShelfGeometry() {
     const W = window.innerWidth, H = window.innerHeight, mob = W <= 760;
     E.W = W; E.H = H;
-    const HS = mob ? clamp(Math.min(W * .47, H * .28), 150, 240) : clamp(Math.min(H * .42, W * .29), 220, 430);
+    const compact = W <= 980 || H <= 640;
+    const HS = compact ? clamp(Math.min(W * .47, H * .28), 140, 240) : clamp(Math.min(H * .42, W * .29), 220, 430);
     E.shelf.HS = HS; E.shelf.ws = HS * (142 / 840); E.shelf.d = HS * (474 / 900); E.shelf.gap = HS * .03;
-    E.shelf.centerY = mob ? H * .47 : clamp(H * .47, HS * .5 + 210, H - HS * .5 - 190);
+    E.shelf.centerY = compact ? Math.max(179 + HS / 2, H * .465) : clamp(H * .47, HS * .5 + 210, H - HS * .5 - 190);
     const track = $("#shelf-track");
     if (track) { track.style.setProperty("--sh", HS + "px"); track.style.setProperty("--sw", E.shelf.ws + "px"); track.style.setProperty("--sd", E.shelf.d + "px"); }
     const cap = $("#shelf-caption");
@@ -403,8 +403,14 @@
   // ------------------------------------------------------------------
   let ringPts = [];
   function buildRing(W, H) {
-    const mob = W <= 760;
-    const cx = W / 2, cy = mob ? H * .64 : H * .53, rx = mob ? W * .45 : W * .42, ry = mob ? H * .135 : H * .43;
+    // Narrow screens place the whole orbit between the filters and bottom navigation.
+    const mob = W <= 980;
+    const top = mob ? $("#hero-chips").getBoundingClientRect().bottom + 12 : 0;
+    const bottom = mob ? $("#layout-switch").getBoundingClientRect().top - 12 : H;
+    const space = Math.max(120, bottom - top);
+    const cx = W / 2, cy = mob ? (top + bottom) / 2 : H * .51;
+    const rx = W * .39;
+    const ry = mob ? space * .258 : Math.max(80, H * .5 - E.BH * .48 - 94);
     const N = 720, pts = [];
     let len = 0;
     for (let i = 0; i <= N; i++) {
@@ -412,10 +418,15 @@
       const c = Math.cos(th), s = Math.sin(th);
       const x = cx + rx * Math.sign(c) * Math.sqrt(Math.abs(c));
       const y = cy + ry * Math.sign(s) * Math.sqrt(Math.abs(s));
-      if (i > 0) { const p = pts[i - 1]; len += Math.hypot(x - p.x, y - p.y); }
+      if (i > 0) {
+        const p = pts[i - 1];
+        // Shorten the invisible section behind the heading so more titles stay in view.
+        const behind = !mob && y < cy && Math.abs(x - cx) < W * .27;
+        len += Math.hypot(x - p.x, y - p.y) * (behind ? .27 : 1);
+      }
       pts.push({ x, y, len });
     }
-    ringPts = { pts, total: len };
+    ringPts = { pts, total: len, scale: Math.min(.76, space * .40 / E.BH) };
   }
   function ringPoint(frac, W, H) {
     if (!ringPts.pts || ringPts.W !== W || ringPts.H !== H) {
@@ -505,34 +516,40 @@
       if (E.layout === "grid") {
         const cols = W <= 640 ? 3 : W < 1050 ? 4 : 5;
         const cellW = Math.min(248, (W - 60) / cols);
-        const scale = Math.min(.8, (H * .2) / BH, (cellW * .86) / BW);
         const rows = Math.ceil(n / cols);
         const col = pos % cols, row = Math.floor(pos / cols);
-        const centerY = PD.mobile() ? H * .64 : H * .62;
-        tgt.x = W / 2 + (col - (cols - 1) / 2) * cellW;
-        tgt.y = centerY + (row - (rows - 1) / 2) * (BH * scale + 24);
+        const count = Math.min(cols, n - row * cols);
+        const gap = W <= 760 ? 16 : 24;
+        const top = W <= 760 ? 176 : 202, bottom = H - (W <= 980 ? 125 : 88);
+        const room = Math.max(100, bottom - top - gap * (rows - 1));
+        const scale = Math.min(.8, H * .2 / BH, cellW * .86 / BW, room / (rows * BH));
+        tgt.x = W / 2 + (col - (count - 1) / 2) * cellW;
+        tgt.y = (top + bottom) / 2 + (row - (rows - 1) / 2) * (BH * scale + gap);
         tgt.z = 0; tgt.s = scale; tgt.rx = (ptr.y / H - .5) * -6; tgt.ry = (ptr.x / W - .5) * 10;
         tgt.rz = (vol.tilt + E.jitter[i]) * .12 + (reduced ? 0 : Math.sin(tsec * .5 + i) * .8);
-        if (E.hover === i && !E.drag) { tgt.s *= 1.06; tgt.z = 45; tgt.open = .04; tgt.y -= 4; }
+        if (E.hover === i && !E.drag) { tgt.s *= 1.06; tgt.z = 45; tgt.open = reduced ? 0 : .15; tgt.y -= 4; }
         if (E.layoutKick && now - E.layoutKick < 600) { /* small spring kick handled by velocity */ }
         b.t = tgt; continue;
       }
       // Orbit
-      const frac = (E.phase + pos / n) % 1;
+      const frac = n < 4 && W > 980 ? .25 + (pos - (n - 1) / 2) * .16 : (E.phase + pos / n) % 1;
       const pt = ringPoint(frac, W, H);
       let x = pt.x, y = pt.y;
-      const clearZone = .27 * W;
-      const clear = smooth(1 - Math.abs(x - W / 2) / clearZone) * clamp((H * .42 - y) / (H * .2), 0, 1);
-      y -= clear * (.15 * H + .26 * BH);
-      let s = 1 - .22 * clear;
-      x += (ptr.x / W - .5) * -38 * b.depth;
-      y += (ptr.y / H - .5) * -26 * b.depth;
+      // Give the search and title space as volumes travel along the back of the orbit.
+      const mobile = W <= 980;
+      const upper = clamp((H * .48 - y) / (H * .14), 0, 1);
+      const gap = smooth((W * .32 - Math.abs(x - W / 2)) / (W * .064));
+      const s = mobile ? ringPts.scale : Math.min(.81, H * .22 / BH) * (1 - gap * upper);
+      if (ptr.inside && !reduced) {
+        x += (ptr.x / W - .5) * -18 * b.depth;
+        y += (ptr.y / H - .5) * -16 * b.depth;
+      }
       if (!reduced) { y += Math.sin(tsec * .7 + i * 1.7) * 5; }
       tgt.x = x; tgt.y = y; tgt.z = 0; tgt.rx = (ptr.y / H - .5) * -16; tgt.ry = (ptr.x / W - .5) * 22;
       tgt.rz = vol.tilt + E.jitter[i] + (reduced ? 0 : Math.sin(tsec * .45 + i * 1.3) * 2.2);
       tgt.s = s; tgt.open = 0;
       if (E.hover === i && !E.drag && !ptr.overUI) {
-        tgt.z = 70; tgt.s *= 1.07; tgt.rz = (vol.tilt + E.jitter[i]) * .45; tgt.open = .06; tgt.y -= 5; tgt.rx -= 4;
+        tgt.z = 70; tgt.s *= 1.07; tgt.rz = (vol.tilt + E.jitter[i]) * .45; tgt.open = reduced ? 0 : .20; tgt.y -= 7; tgt.rx -= 4;
       }
       if (!E.drag && !ptr.overUI) {
         const ddx = b.c.x - ptr.x, ddy = b.c.y - ptr.y, dist = Math.hypot(ddx, ddy);
@@ -566,7 +583,7 @@
         }
       }
       const off = focus ? focus.index !== i : !E.active.includes(i);
-      const farOff = off && (Math.abs(c.x - E.W / 2) > E.W * .75 || c.y < -E.BH || c.y > E.H + E.BH);
+      const farOff = (E.layout === "orbit" && E.W > 980 && !focus && c.s < .40) || (off && (Math.abs(c.x - E.W / 2) > E.W * .75 || c.y < -E.BH || c.y > E.H + E.BH));
       b.el.style.visibility = farOff ? "hidden" : "visible";
       b.el.style.pointerEvents = (focus ? focus.index === i : E.active.includes(i)) ? "auto" : "none";
       b.el.style.transform = `translate3d(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px,${c.z.toFixed(1)}px) rotateZ(${c.rz.toFixed(2)}deg) rotateX(${c.rx.toFixed(2)}deg) rotateY(${c.ry.toFixed(2)}deg) scale(${c.s.toFixed(3)})`;
@@ -578,7 +595,7 @@
         const sw = E.BW * 1.05 * c.s;
         sh.style.visibility = farOff || focus ? "hidden" : "visible";
         sh.style.transform = `translate3d(${(c.x - sw / 2).toFixed(1)}px,${(c.y + E.BH * c.s * .47 + 6).toFixed(1)}px,0) scale(${clamp(c.s, .2, 1.4).toFixed(3)})`;
-        sh.style.opacity = String(clamp(1 - (c.z - 0) / 180, .25, 1));
+        sh.style.opacity = String(clamp(1 - c.z / 180, .25, 1) * clamp(c.s, 0, 1));
       }
     }
   }
@@ -605,7 +622,8 @@
     if (center !== sh.active) { const dir = sh.T >= sh.s ? 1 : -1; sh.active = center; updateShelfCaption(dir); }
     const ptr = E.pointer;
     const tiltY = (ptr.x / W - .5) * 12, tiltX = (ptr.y / H - .5) * -8;
-    const settled = Math.abs(sh.T - sh.s) < .3;
+    const lift = !reduced && W > 760 && !sh.dragging && ptr.inside && !ptr.overUI
+      ? 16 * Math.exp(-(((ptr.y - sh.centerY) / (sh.HS * .54)) ** 4)) : 0;
     const ring = $("#play-ring");
     if (ring) {
       const sc = smooth(Math.max(0, 1 - Math.abs(sh.T - sh.s) * 3));
@@ -617,7 +635,8 @@
       const r = wrapRel(v - sh.s, total);
       const o = smooth(Math.max(0, 1 - Math.abs(r)));
       const x = W / 2 + shelfF(r, sh.ws, sh.gap, sh.d);
-      const y = sh.centerY - o * .025 * sh.HS;
+      const wave = lift * (1 - o) * Math.exp(-(((x - ptr.x) / (sh.ws * 1.7)) ** 2));
+      const y = sh.centerY - o * .025 * sh.HS - wave;
       const z = o * .2 * sh.HS;
       const ry = -90 * o + tiltY * o, rx = tiltX * o, rz = -4.5 * o;
       const cull = Math.abs(x - W / 2) > W / 2 + sh.d * 1.55;
@@ -666,6 +685,7 @@
     let best = -1, bestZ = -Infinity;
     for (const i of E.active) {
       const b = E.books[i], c = b.c;
+      if (b.el.style.visibility === "hidden") continue;
       if (Math.abs(x - c.x) < E.BW * c.s * .54 && Math.abs(y - c.y) < E.BH * c.s * .54) {
         if (c.z > bestZ) { bestZ = c.z; best = i; }
       }
@@ -727,9 +747,9 @@
       return;
     }
     // Shelf drag
-    if (E.shelf.dragging && E.shelf.dragStart) {
+    if (E.shelf.dragStart) {
       const d = E.shelf.dragStart; const dx = e.clientX - d.x;
-      if (Math.abs(dx) > 5) E.shelf.dragMoved = true;
+      if (Math.abs(dx) > 5) E.shelf.dragging = E.shelf.dragMoved = true;
       if (E.shelf.dragMoved) { E.shelf.T = d.T - dx / (E.shelf.ws + E.shelf.gap); }
     }
   }
@@ -779,7 +799,7 @@
     }
     if (E.shelf.dragStart) {
       const sh = E.shelf; const d = sh.dragStart; sh.dragStart = null; sh.dragging = false;
-      if (sh.dragMoved) { sh.T = Math.round(sh.T); sh.dragMoved = false; return; }
+      if (sh.dragMoved || e.type === "pointercancel") { sh.T = Math.round(sh.T); sh.dragMoved = false; return; }
       if (d.target) {
         const v = Number(d.target.dataset.v);
         const r = wrapRel(v - sh.s, sh.total);
@@ -1216,6 +1236,7 @@
     PD.state.view = "find";
     if (!E.initialized) init();
     E.active = activeIndices();
+    ringPts = {};
     if (E.layout === "shelf" && !E.shelf.books.length) buildShelf();
     E.introAt = performance.now();
     startLoop(); syncVideo();
@@ -1240,8 +1261,18 @@
   };
   E.refreshLanguage = function () {
     buildChips(); buildMiniBook();
-    E.books.forEach((b, i) => b.el.setAttribute("aria-label", (PD.state.lang === "zh" ? "打开主题册：" : "Open field volume: ") + volTitle(VOLUMES[i])));
-    if (E.layout === "shelf") { const prev = E.shelf.active; buildShelf(); }
+    ringPts = {};
+    E.books.forEach((b, i) => {
+      const vol = VOLUMES[i];
+      b.el.setAttribute("aria-label", (PD.state.lang === "zh" ? "打开主题册：" : "Open field volume: ") + volTitle(vol));
+      b.el.querySelector(".cover-title").textContent = volTitle(vol);
+      b.el.querySelector(".page1").innerHTML = pageInner(vol);
+    });
+    if (E.layout === "shelf") {
+      const position = E.shelf.T;
+      buildShelf();
+      E.shelf.s = E.shelf.T = position;
+    }
     if (E.focus) { const vi = E.focus.index; switchFocusTo(vi); }
     updateGridClasses();
     setCursorState("");
