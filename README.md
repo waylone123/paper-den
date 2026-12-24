@@ -37,6 +37,8 @@ Press **F** or click **自由视角** to look around by moving the mouse. Click 
 
 The [glass controls](docs/liquid-glass.md) are part of the main workspace. The guide offers automatic, power-saving and high-quality rendering. [List management](http://127.0.0.1:8000/#/library/list) and the [standalone hall](http://127.0.0.1:8000/v7/) use the same collection. Earlier library bookmarks redirect to this hall. Open [reading mode](http://127.0.0.1:8000/v7/?read) to use the desk without loading the 3D scene.
 
+Choose **音乐** to loop *Atrium Ripples* in the hall. Adjust the volume in **全馆导览** or beside the music button at the research desk. The recording loads only on first play. Leaving the library pauses it, and the next click resumes it.
+
 The desk shares the running server’s v2 SQLite library. A different installation has its own database. Choose 资料库 in the hall for JSON backup and transfer. No account sync is performed. Save edits before reloading the page. A standalone static server can display the scene but cannot serve the research APIs.
 
 ## What you can do

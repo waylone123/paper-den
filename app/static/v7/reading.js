@@ -4,7 +4,9 @@
   const open = researchDesk(dialog);
   open(0, -1);
   window.paperDenHall = {
-    visible() {},
+    visible(active) {
+      if (!active) libraryMusic.pause();
+    },
     sync: open.sync,
     open(next) {
       open(0, next.paper || next.shelf ? -2 : -1, next);

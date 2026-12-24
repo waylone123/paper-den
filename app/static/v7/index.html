@@ -397,6 +397,14 @@
         <div><small>PAPER DEN</small><span>1F · 温室书廊</span></div>
       </div>
       <div>
+        <button id="music" class="glass music-toggle" aria-label="播放音乐 · Atrium Ripples" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 17V6l12-3v11M9 10l12-3" />
+            <ellipse cx="6" cy="18" rx="3" ry="2.5" />
+            <ellipse cx="18" cy="15" rx="3" ry="2.5" />
+          </svg>
+          <span>音乐</span>
+        </button>
         <button
           hidden
           id="shelf"
@@ -447,7 +455,13 @@
         <label><input type="checkbox" />快速抵达</label>
         <a href="/#/library/list">管理分组与备份</a>
       </section>
+      <label class="music-level">
+        <span>Atrium Ripples</span>
+        <input id="music-volume" type="range" min="0" max="100" value="38" aria-label="音乐音量" />
+      </label>
     </nav>
+    <audio id="atrium-track" loop preload="none" src="atrium-ripples.mp3"></audio>
+    <span id="music-status" role="status"></span>
     <i id="sight" aria-hidden="true" hidden></i>
     <footer>
       <button
@@ -470,6 +484,7 @@
       <button class="blue">继续探索</button>
     </dialog>
 
+    <script src="music.js"></script>
     <script>
       // A same-origin host supplies the Paper Den navigation and shared library.
       const hostFrame =

@@ -205,7 +205,7 @@
     dialog = $("dialog"),
     skip = $("#skip"),
     stick = $("#stick"),
-    quick = $("input"),
+    quick = $('.settings input[type="checkbox"]'),
     label = $("#location span");
   quick.checked = matchMedia("(prefers-reduced-motion:reduce)").matches;
   const help = () =>
@@ -298,6 +298,7 @@
     visible(active) {
       if (visible === active) return;
       visible = active;
+      if (!active) libraryMusic.pause();
       if (active) {
         resize();
         if (trip) animate();
@@ -418,7 +419,7 @@
       group.append(b);
     });
   });
-  list.prepend($("#display"), $(".settings"));
+  list.prepend($("#display"), $(".settings"), $(".music-level"));
   $("#display").hidden = false;
   function sample(tr, d) {
     const { path, distances } = tr;
@@ -505,7 +506,7 @@
       menuOpen(false);
       cancel();
     }
-    if (e.target.tagName === "SELECT") return;
+    if (e.target.matches("select, input")) return;
     if (!e.repeat && e.code === "KeyF") look.toggle();
     if (!e.repeat && e.code === "KeyM") menuOpen(nav.hidden);
     if (!e.repeat && e.code === "KeyR") $("#research").click();

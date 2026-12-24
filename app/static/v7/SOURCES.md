@@ -12,6 +12,8 @@ The index plates at the gallery entrance are generated locally from the six most
 
 ## Bundled assets
 
+- [Atrium Ripples](atrium-ripples.mp3) is an original instrumental generated with OpenAI Sound for Paper Den and edited into a 96-second loop. Run `node tests/music.cjs` to check playback controls.
+
 - Three.js r160 (MIT) is distributed with [its license](three.LICENSE.txt).
 - The sky in sky.jpg is adapted from [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy).
 - The meadow in field.jpg is adapted from [Spruit Sunrise](https://polyhaven.com/a/spruit_sunrise).

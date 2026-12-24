@@ -112,6 +112,7 @@ function researchDesk(dialog, onPapers = () => {}) {
   dialog.id = "desk";
   dialog.setAttribute("aria-label", "Paper Den 研究台");
   dialog.replaceChildren(header, bar, notice, body);
+  libraryMusic.attach(header);
   dialog.onclick = (e) => {
     if (e.target === dialog) {
       const r = dialog.getBoundingClientRect();
