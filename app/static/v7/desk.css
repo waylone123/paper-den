@@ -465,3 +465,14 @@ nav .music-level {
     display: none;
   }
 }
+#desk .desk-tray {
+  display:flex; position:sticky; top:0; z-index:1; align-items:center; gap:5px; margin-top:10px;
+  padding:8px; background:#eefbff; border:1px solid #a8d8ec; border-radius:10px;
+  box-shadow:0 -6px 18px #123d5715; flex-wrap:wrap;
+}
+#desk .desk-tray button:not(.blue) {
+  min-width:0; flex:1 1 65px; padding:6px; display:block; text-overflow:ellipsis;
+  overflow:hidden; white-space:nowrap;
+}
+#desk .desk-body button[aria-pressed=true] { background:#096ea3; color:white; }
+#desk summary { cursor:pointer; color:#075e86; }

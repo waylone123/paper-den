@@ -11,7 +11,7 @@
   Object.assign(PD.state, {
     paperCache: new Map(), quickCache: new Map(), termCache: new Map(),
     resultMap: new Map(), savedIds: new Set(), workspace: false,
-    compare: { a: null, b: null, dimension: "object", note: "", id: null, details: {}, fetching: false },
+    compare: { a: null, b: null, dimension: "results", note: "", id: null, details: {}, fetching: false },
     lastPayload: null, lastSearchForTerms: null, health: null,
   });
 
@@ -34,6 +34,7 @@
     document.body.dataset.view = view;
     PD.state.view = view;
     if (view !== "library") PD.studio.leave();
+    V.syncSelection();
     setNav(view);
   }
   function closeHomeOverlays() {
@@ -43,9 +44,18 @@
 
   function route() {
     const view = curView();
+    const returning = PD.state.view === "compare" && view === "find" &&
+      PD.state.response?.results?.length && !$("#results-area").hidden;
+    if (view === "compare" && PD.state.workspace && PD.state.view === "find") PD.state.resultsY = window.scrollY;
     closeHomeOverlays();
     if (view === "find") {
       showOnly("find");
+      if (returning) {
+        V.showWorkspace();
+        V.syncResultButtons();
+        window.scrollTo(0, PD.state.resultsY || 0);
+        return;
+      }
       PD.state.workspace = false;
       V.showFindHome();
       updateRecent();
@@ -324,29 +334,28 @@
       return true;
     } catch (err) { PD.toast(PD.friendlyError(err).message); return false; }
   };
-  APP.setCompareSlot = function (slot, paper, sourceEl, opts = {}) {
-    if (!paper || !paper.id) return;
-    const cmp = PD.state.compare; const other = slot === "a" ? "b" : "a"; const id = paper.id;
-    if (cmp[slot] === id) { cmp[slot] = null; delete cmp.details[slot]; cmp.id = null; V.syncResultButtons(); V.syncSheetButtons(); if (PD.state.view === "compare") V.renderCompare(); return; }
-    if (cmp[other] === id) { PD.toast(t("compare.needTwo")); return; }
-    V.remember([paper]);
-    cmp[slot] = id; delete cmp.details[slot]; cmp.id = null;
-    if (cmp.a && cmp.b) {
-      if (PD.state.view === "compare") { V.renderCompare(); }
-      else if (opts.fromSheet) { V.closeSheet(true); APP.navigate("compare"); }
-      else { APP.navigate("compare"); }
-      setTimeout(() => { if (PD.companion) PD.companion.show("compare", t("companion.compare"), { duration: 3600, silent: true }); }, 120);
-    } else {
-      V.syncResultButtons(); V.syncSheetButtons();
-      PD.toast(PD.state.lang === "zh" ? `已设为 ${slot.toUpperCase()}，再选另一篇论文。` : `Set as ${slot.toUpperCase()} — now pick a second paper.`);
-      if (PD.state.view === "compare") V.renderCompare();
-    }
+  const pairDrafts = new Map();
+  function changePair(slot, id) {
+    const cmp = PD.state.compare;
+    if (cmp.a && cmp.b) pairDrafts.set(JSON.stringify([cmp.a,cmp.b]), cmp.note);
+    cmp[slot] = id;
+    delete cmp.details[slot];
+    cmp.id = null;
+    cmp.note = pairDrafts.get(JSON.stringify([cmp.a,cmp.b])) || "";
+  }
+  APP.setCompareSlot = function (slot, paper) {
+    if (!paper?.id) return;
+    const cmp = PD.state.compare;
+    if (cmp[slot] !== paper.id) V.remember([paper]);
+    changePair(slot,cmp[slot] === paper.id ? null : paper.id);
+    V.syncResultButtons();
+    if (PD.state.view === "compare") V.renderCompare();
   };
   APP.pickCompare = function (slot, id) {
     const cmp = PD.state.compare; const other = slot === "a" ? "b" : "a";
-    if (!id) { cmp[slot] = null; delete cmp.details[slot]; cmp.id = null; V.renderCompare(); return; }
+    if (!id) { changePair(slot,null); V.renderCompare(); return; }
     if (cmp[other] === id) { PD.toast(t("compare.needTwo")); V.renderCompare(); return; }
-    cmp[slot] = id; delete cmp.details[slot]; cmp.id = null;
+    changePair(slot,id);
     const p = V.paperOf(id); if (p) V.remember([p]);
     V.renderCompare();
   };
@@ -398,13 +407,13 @@
     $("#search-stop")?.addEventListener("click", () => APP.stopSearch());
     $("#query-input")?.addEventListener("focus", () => { if (PD.companion) PD.companion.show("listen", t("companion.listening"), { duration: 3000, silent: true }); });
     // Result-side controls
-    $("#sort-tabs")?.addEventListener("click", (e) => { const b = e.target.closest("[data-sort]"); if (b) APP.applyControls({ sort: b.dataset.sort }); });
+    $("#sort-tabs")?.addEventListener("click", (e) => { const b = e.target.closest("[data-sort]"); if (b) V.filterResults({ sort: b.dataset.sort }); });
     $("#year-filter")?.addEventListener("change", (e) => {
       const v = e.target.value; const now = new Date().getFullYear(); const cy = $("#custom-years");
       if (cy) cy.hidden = v !== "custom";
-      if (v === "all") APP.applyControls({ since: undefined, until: undefined });
-      else if (v === "5") APP.applyControls({ since: now - 4, until: now });
-      else if (v === "10") APP.applyControls({ since: now - 9, until: now });
+      if (v === "all") V.filterResults({ since: undefined, until: undefined });
+      else if (v === "5") V.filterResults({ since: now - 4, until: now });
+      else if (v === "10") V.filterResults({ since: now - 9, until: now });
       else { const f = $("#year-from"); if (f) f.focus(); }
     });
     $("#apply-years")?.addEventListener("click", () => {
@@ -412,9 +421,9 @@
       const okA = Number.isFinite(a), okB = Number.isFinite(b);
       if (!okA && !okB) { PD.toast(PD.state.lang === "zh" ? "请输入起始或结束年份" : "Enter a start or end year"); return; }
       if (okA && okB && a > b) { PD.toast(PD.state.lang === "zh" ? "起始年份不能晚于结束年份" : "Start year cannot be after end year"); return; }
-      APP.applyControls({ since: okA ? a : undefined, until: okB ? b : undefined });
+      V.filterResults({ since: okA ? a : undefined, until: okB ? b : undefined });
     });
-    $("#peer-filter")?.addEventListener("click", (e) => { const on = e.currentTarget.getAttribute("aria-pressed") === "true"; APP.applyControls({ peer_reviewed_only: !on }); });
+    $("#peer-filter")?.addEventListener("click", (e) => { const on = e.currentTarget.getAttribute("aria-pressed") === "true"; V.filterResults({ peer_reviewed_only: !on }); });
     $("#load-more")?.addEventListener("click", () => V.loadMore());
     $("#edit-query")?.addEventListener("click", (e) => { const q = e.currentTarget.dataset.q || (PD.state.response && PD.state.response.original_query) || ($("#query-input") && $("#query-input").value) || ""; APP.editQuestion(q); });
     // Quick read / filters global keydown

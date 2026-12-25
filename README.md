@@ -27,6 +27,14 @@ Optional environment variables (`.env` is read if present; never commit it):
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | Optional: prefer a configured model for quick-read translation instead of public MyMemory |
 | `RESEARCH_STATE_DB` | Use a different SQLite file (default `data/state.db`; v2 only touches `v2_*` tables) |
 
+## Search and comparison
+
+Filter the current results by keywords, author, year, open access, review type or peer review. Sorting and filtering run locally. To request fresh results, use the source search button. Only year, peer review and sort settings are sent with the original query. Quick read uses the existing translation service. The reader can switch languages and reveal original sentences.
+
+Choose **+ Compare** on two results, then **Compare now**. The table aligns source excerpts by question. Select a row heading for full evidence. Method keywords are literal mentions, not validated study classifications. Missing excerpts are marked. The library desk also compares unsaved results. Optional AI analysis requires two saved abstracts, localhost and an explicit provider submission.
+
+Run `node --test tests/research.cjs` for the local research controls.
+
 ## Three-floor library
 
 Open [Library](http://127.0.0.1:8000/#/library) in Paper Den. The three-floor hall loads on first entry and keeps its camera position while you visit other views. Select **My Shelf** for all saved papers. The six most recent saves have clickable index plates on the left at the entrance. Paper Den draws them from the title, authors and year.

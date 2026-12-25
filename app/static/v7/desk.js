@@ -266,6 +266,8 @@ function researchDesk(dialog, onPapers = () => {}) {
         }
       });
   }
+  const chosen = new Map();
+  let filteredSource, local = {};
   function find() {
     const form = el("form", null, "ask");
     const q = input("输入研究问题或论文关键词", query);
@@ -291,7 +293,7 @@ function researchDesk(dialog, onPapers = () => {}) {
     );
     order.onchange = () => {
       sort = order.value;
-      if (q.value.trim()) search(q.value);
+      if (result?.results?.length) find();
     };
     page(form);
     if (!result) {
@@ -360,7 +362,62 @@ function researchDesk(dialog, onPapers = () => {}) {
       body.append(caption("在线来源暂不可用，以下为离线样例。"));
     else if (data.warnings?.length)
       body.append(caption(data.warnings.join(" ")));
-    for (const paper of data.results) body.append(card(paper));
+    if (filteredSource !== data) {
+      filteredSource = data;
+      local = {};
+    }
+    const narrow = input("在结果中找标题、作者或关键词", local.text || "");
+    narrow.type = "search";
+    const controls = row(), countLabel = caption(""), list = el("section");
+    const tray = el("section", null, "desk-tray");
+    const start = button("开始对比", () => {
+      const [a, b] = chosen.values();
+      show("compare", { paper_a:a.id, paper_b:b.id, paper_a_title:a.title,
+        paper_b_title:b.title, dimension:"results", note:"" });
+    }, "blue");
+    function renderTray() {
+      tray.hidden = !chosen.size;
+      tray.replaceChildren(caption("待对比 · " + chosen.size + "/2"));
+      for (const paper of chosen.values()) {
+        const remove = button(paper.title + " ×", () => pick(paper));
+        remove.title = "移除 " + paper.title;
+        tray.append(remove);
+      }
+      start.disabled = chosen.size < 2;
+      tray.append(start);
+      for (const b of list.querySelectorAll("[data-pick]")) {
+        const active = chosen.has(b.dataset.pick);
+        b.textContent = active ? "已选 · 移除" : "＋ 加入对比";
+        b.setAttribute("aria-pressed", String(active));
+      }
+    }
+    function pick(paper) {
+      if (chosen.has(paper.id)) chosen.delete(paper.id);
+      else if (chosen.size < 2) chosen.set(paper.id, paper);
+      else return tell("请先移除一篇。");
+      tell();
+      renderTray();
+    }
+    function renderList() {
+      const papers = Research.filter(data.results, {...local,sort});
+      countLabel.textContent = papers.length + " / " + count + " 篇" + (papers.length ? "" : " · 请放宽筛选");
+      list.replaceChildren(...papers.map(p => card(p,null,pick)));
+      renderTray();
+    }
+    narrow.oninput = () => { local.text = narrow.value; renderList(); };
+    for (const [key,label] of [["oa","开放获取"],["review","综述"],["peer_reviewed_only","同行评审"],["since","近五年"]]) {
+      const toggle = button(label, () => {
+        local[key] = local[key] ? false : key === "since" ? new Date().getFullYear()-4 : true;
+        toggle.setAttribute("aria-pressed",String(!!local[key]));
+        renderList();
+      });
+      toggle.setAttribute("aria-pressed",String(!!local[key]));
+      controls.append(toggle);
+    }
+    controls.append(button("重置", () => { local = {}; sort = "relevance"; find(); }));
+    if (count) body.append(narrow,controls,countLabel);
+    body.append(tray,list);
+    renderList();
   }
   function replay(s) {
     return button(
@@ -403,10 +460,11 @@ function researchDesk(dialog, onPapers = () => {}) {
     ]
       .filter(Boolean)
       .join("  ·  ");
-  function card(p, entry) {
+  function card(p, entry, pick) {
     const box = el("article", null, "record");
     const read = () => reader(p.id);
     box.append(caption(meta(p)), button(p.title, read, "paper-title"));
+    if (pick && p.abstract) box.append(el("p",Research.excerpt(p),"excerpt"));
     if (entry?.note) box.append(el("p", entry.note, "excerpt"));
     if (entry?.tags.length)
       box.append(caption(entry.tags.map((t) => "#" + t).join("  ")));
@@ -422,7 +480,7 @@ function researchDesk(dialog, onPapers = () => {}) {
         write(
           save,
           () => api("/library", { paper_id: p.id }),
-          (data) => {
+          () => {
             save.textContent = "已收藏";
             save.disabled = true;
           },
@@ -430,6 +488,11 @@ function researchDesk(dialog, onPapers = () => {}) {
       );
       actions.append(save);
     } else if (tab === "find") actions.append(caption("已收藏"));
+    if (pick) {
+      const add = button("加入对比", () => pick(p));
+      add.dataset.pick = p.id;
+      actions.append(add);
+    }
     if (drafts.has(p.id)) actions.append(caption("有未保存草稿"));
     box.append(actions);
     return box;
@@ -442,18 +505,19 @@ function researchDesk(dialog, onPapers = () => {}) {
     onPapers(library.papers);
   }
   // The existing research endpoint only accepts local, same-origin requests.
-  function askAbstracts() {
+  function askAbstracts(pair) {
     const form = el("form", null, "abstracts");
     form.autocomplete = "off";
     const sources = el("fieldset");
-    sources.append(el("legend", "选择 1 到 4 篇收藏"));
-    const papers = library.papers.slice();
+    sources.append(el("legend", pair ? "对比以下两篇收藏" : "选择 1 到 4 篇收藏"));
+    const papers = pair ? pair.ids.map(saved) : library.papers.slice();
     for (const entry of papers) {
       const label = el("label");
       const check = el("input");
       check.type = "checkbox";
       check.value = entry.paper_id;
-      check.checked = entry === papers[0];
+      check.checked = !!pair || entry === papers[0];
+      check.disabled = !!pair;
       label.append(check, entry.paper.title);
       sources.append(label);
     }
@@ -471,6 +535,7 @@ function researchDesk(dialog, onPapers = () => {}) {
     key.type = "password";
     key.autocomplete = "off";
     const question = input("这些研究的结论有何不同？", "", 1400, "textarea");
+    if (pair) question.value = "对比这两篇论文的研究对象、方法、结果和局限。指出共同点和关键差异，区分真正矛盾与指标不同，并说明各自适合支持什么论点。逐条标注来源，缺失信息写明无法判断。";
     model.required = key.required = question.required = true;
     const send = el("button", "发送给所选服务", "blue");
     send.type = "submit";
@@ -487,7 +552,9 @@ function researchDesk(dialog, onPapers = () => {}) {
       send,
     );
     const token = page(
-      button("← 返回书架", shelf),
+      pair ? button("← 返回对比", () => show("compare", {
+        paper_a:pair.ids[0], paper_b:pair.ids[1], dimension:pair.dimension, note:pair.note, id:pair.id
+      })) : button("← 返回书架", shelf),
       el("h3", "AI 研读"),
       form,
       answer,
@@ -552,7 +619,7 @@ function researchDesk(dialog, onPapers = () => {}) {
     );
     const ask =
       local && !notes && library.papers.length
-        ? button("AI 研读", askAbstracts)
+        ? button("AI 研读", () => askAbstracts())
         : null;
     page(row(q, collections, ask), list);
     refreshPage = (previous) => {
@@ -832,8 +899,14 @@ function researchDesk(dialog, onPapers = () => {}) {
                   (q.translation === "original" ? "原文" : "中文优先"),
               ),
             );
-            for (const part of q.parts || [])
+            for (const part of q.parts || []) {
               quick.append(el("strong", part.label), el("p", part.text));
+              if (part.original && part.original !== part.text) {
+                const original = el("details");
+                original.append(el("summary","对照原文"),el("p",part.original));
+                quick.append(original);
+              }
+            }
             if (q.note) quick.append(caption(q.note));
             brief.hidden = true;
           } catch (e) {
@@ -925,8 +998,11 @@ function researchDesk(dialog, onPapers = () => {}) {
     };
   }
   function compare(previous) {
-    page(el("h3", "选取两篇收藏，按原文证据对读"));
+    page(el("h3", "选择两篇论文，查看研究差异"));
+    if (result?.results?.length) body.append(button("← 返回检索结果", () => show("find")));
     const options = library.papers.map((e) => [e.paper_id, e.paper.title]);
+    for (const paper of [...chosen.values(), ...(result?.results || [])])
+      if (!options.some(([id]) => id === paper.id)) options.push([paper.id,paper.title]);
     for (const key of ["paper_a", "paper_b"])
       if (previous && !options.some(([id]) => id === previous[key]))
         options.push([previous[key], previous[key + "_title"]]);
@@ -938,7 +1014,7 @@ function researchDesk(dialog, onPapers = () => {}) {
         Object.entries(dimensions),
         previous?.dimension || "results",
       );
-      const evidence = el("div"),
+      const overview = el("section"), evidence = el("div"),
         memo = input(
           "写下两篇论文的异同",
           previous?.note || "",
@@ -986,7 +1062,7 @@ function researchDesk(dialog, onPapers = () => {}) {
                 return;
               }
               comparisons.delete(draftKey);
-              compare();
+              compare({ ...item, ...titles });
               tell("已保存对读");
             },
           );
@@ -1018,6 +1094,7 @@ function researchDesk(dialog, onPapers = () => {}) {
             ? previous.note
             : "");
         const turn = ++sequence;
+        overview.replaceChildren();
         save.disabled = true;
         if (a.value === b.value) {
           evidence.replaceChildren(caption("请选两篇不同的论文。"));
@@ -1029,13 +1106,18 @@ function researchDesk(dialog, onPapers = () => {}) {
             [a, b].map((s) => getEvidence(s.value)),
           );
           if (turn !== sequence) return;
-          evidence.replaceChildren();
-          for (const d of pair) {
+          overview.append(Research.matrix(pair,dimensions,true,key => {
+            dim.value = key;
+            refresh();
+            dim.focus();
+          }));
+          evidence.replaceChildren(el("h3", dimensions[dim.value] + " · 原文依据"));
+          for (const [index,d] of pair.entries()) {
             const item = d.evidence[dim.value];
             const box = el("article", null, "record");
             box.append(
-              el("strong", d.paper.title),
-              el("p", item?.text || "来源未报告"),
+              el("strong", (index ? "B · " : "A · ") + d.paper.title),
+              el("p", item?.text || "当前未提取到相关证据"),
               caption(item?.location || ""),
             );
             evidence.append(box);
@@ -1046,9 +1128,15 @@ function researchDesk(dialog, onPapers = () => {}) {
         }
       }
       a.onchange = b.onchange = dim.onchange = refresh;
-      body.append(a, b, dim, evidence, memo, save);
+      body.append(a, b, overview, dim, evidence, memo, save);
+      if (location.hostname === "localhost" || location.hostname === "127.0.0.1")
+        body.append(button("AI 分析这两篇摘要", () => {
+          if (a.value === b.value) return tell("请选择两篇不同的论文。");
+          if (!saved(a.value) || !saved(b.value)) return tell("AI 研读需要先收藏这两篇。普通对比无需收藏。");
+          askAbstracts({ids:[a.value,b.value],dimension:dim.value,note:memo.value,id:recordId()});
+        }));
       refresh();
-    } else empty("先在检索结果中收藏两篇论文。");
+    } else empty("在检索结果中选两篇，点击「开始对比」。");
     if (library.comparisons.length) body.append(el("h3", "已保存的对读"));
     for (const c of library.comparisons)
       body.append(

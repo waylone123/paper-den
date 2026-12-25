@@ -196,10 +196,121 @@
     if (to) to.value = st.to;
     const peer = $("#peer-filter"); if (peer) peer.setAttribute("aria-pressed", String(Boolean(resp.peer_reviewed_only)));
   }
+  const say = (cn, en) => PD.state.lang === "zh" ? cn : en;
+  let source, filters, matches = [];
+  function paintMatches(patch = {}) {
+    Object.assign(filters, patch);
+    matches = Research.filter(source.results, filters);
+    syncControls(filters);
+    const list = $("#results-list");
+    PD.state.visibleCount = 10;
+    list.innerHTML = matches.slice(0, 10).map((p,i) => resultItemHTML(p,i+1)).join("");
+    $("#load-more").hidden = matches.length <= 10;
+    $("#match-count").textContent = matches.length + " / " + source.results.length + say(" 篇", " papers");
+    $("#no-match").hidden = matches.length > 0;
+    for (const b of $$("[data-narrow]")) b.setAttribute("aria-pressed", String(!!filters[b.dataset.narrow]));
+    if (PD.companion) PD.companion.setBookmarks(matches.slice(0,4), p => PD.app.openPaper(p.id,null));
+    $("#results-gallery").onclick = () => PD.studio.showGallery({ results: {...source, results: matches, sort: filters.sort} });
+    $("#results-gallery").disabled = !matches.length;
+    V.syncResultButtons();
+  }
+  V.filterResults = paintMatches;
+  function narrow(resp) {
+    if (source !== resp) {
+      PD.state.resultsY = 0;
+      source = resp;
+      filters = {sort: resp.sort || "relevance", since: resp.since, until: resp.until, peer_reviewed_only: resp.peer_reviewed_only};
+    }
+    let bar = $("#narrow");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "narrow";
+      $("#results-list").before(bar);
+    }
+    const prompt = say("在结果中找标题、作者或关键词", "Filter by title, author or keyword");
+    bar.innerHTML = `<input type="search" aria-label="${prompt}" placeholder="${prompt}" value="${esc(filters.text || "")}">
+      <button class="box" data-narrow="oa">${say("开放获取","Open access")}</button>
+      <button class="box" data-narrow="review">${say("综述","Reviews")}</button>
+      <span id="match-count" role="status"></span>
+      <button class="box" id="reset-local">${say("重置筛选","Reset")}</button>
+      <button class="box" id="search-again">${say("按年份、同行评审和排序重新检索","Search sources by year, peer review and order")}</button>
+      <p id="no-match" hidden>${say("当前结果没有匹配项。请放宽筛选，或修改上方检索词。","No matches here. Reset filters or change your search.")}</p>`;
+    const input = $("input",bar);
+    input.oninput = () => paintMatches({text: input.value});
+    for (const b of $$("[data-narrow]",bar)) b.onclick = () => paintMatches({[b.dataset.narrow]: !filters[b.dataset.narrow]});
+    $("#reset-local").onclick = () => {
+      filters = {sort:"relevance", since:undefined, until:undefined, peer_reviewed_only:false};
+      input.value = "";
+      paintMatches();
+    };
+    $("#search-again").onclick = () => PD.app.applyControls({since:undefined, until:undefined, peer_reviewed_only:false, ...filters});
+    paintMatches();
+  }
+
+  function choose(p) {
+    const cmp = PD.state.compare;
+    const slot = cmp.a === p.id ? "a" : cmp.b === p.id ? "b" : !cmp.a ? "a" : !cmp.b ? "b" : null;
+    if (!slot) return PD.toast(say("已选两篇，请先移除一篇。","Remove one paper before adding another."));
+    PD.app.setCompareSlot(slot, p);
+  }
+  function syncSelection() {
+    const {a,b} = PD.state.compare;
+    const selected = [a,b].filter(Boolean);
+    for (const button of $$("[data-choose]")) {
+      const active = selected.includes(button.dataset.choose);
+      button.setAttribute("aria-pressed", String(active));
+      button.textContent = active ? say("✓ 已选 · 移除","✓ Remove") : say("＋ 加入对比","+ Compare");
+    }
+    let tray = $("#compare-tray");
+    if (!tray) {
+      tray = document.createElement("aside");
+      tray.id = "compare-tray";
+      document.body.append(tray);
+    }
+    tray.hidden = !selected.length || !((PD.state.view === "find" && PD.state.workspace && !$("#results-area").hidden)
+      || (PD.state.view === "library" && !$("#den-list").hidden));
+    if (!tray.hidden) {
+      tray.innerHTML = `<strong>${say("待对比","Compare")} · ${selected.length}/2</strong>
+        ${selected.map(id => `<button data-remove="${esc(id)}" title="${esc(paperOf(id)?.title || "")}"><span>${esc(paperOf(id)?.title || id)}</span> ×</button>`).join("")}
+        ${selected.length === 1 ? `<span>${say("再选一篇","Pick one more")}</span>` : ""}
+        <button class="pill cobalt" data-start ${selected.length < 2 ? "disabled" : ""}>${say("开始对比","Compare now")}</button>`;
+      for (const btn of $$("[data-remove]",tray)) btn.onclick = () => choose({id:btn.dataset.remove});
+      $("[data-start]",tray).onclick = () => PD.app.navigate("compare");
+    }
+    const start = $("#sheet-start");
+    if (start) start.hidden = selected.length !== 2;
+  }
+  V.syncSelection = syncSelection;
+
+  async function preview(p, button, box) {
+    if (box.childNodes.length) {
+      box.hidden = !box.hidden;
+    } else {
+      box.hidden = false;
+      button.disabled = true;
+      box.textContent = t("common.loading");
+      try {
+        const qr = await PD.api("/papers/" + encodeURIComponent(p.id) + "/quick-read",
+          PD.jsonRequest("POST", {language: PD.state.lang}));
+        const parts = qr.parts || [];
+        box.innerHTML = parts.map(part => `<p><b>${esc(part.label)}</b> ${esc(part.text)}</p>`).join("") +
+          `<small>${esc(qr.note || "")}</small>`;
+      } catch (error) {
+        box.replaceChildren();
+        box.hidden = true;
+        PD.toast(PD.friendlyError(error).message);
+      } finally { button.disabled = false; }
+    }
+    button.setAttribute("aria-expanded",String(!box.hidden));
+    button.textContent = box.hidden ? say("速读","Quick read") : say("收起","Collapse");
+  }
+
   function resultItemHTML(p, num) {
-    const abstract = p.abstract || "";
+    const abstract = Research.excerpt(p);
+    const pdf = PD.safeUrl(p.pdf_url);
     const snippet = abstract
-      ? `<p class="result-snippet clamp" data-role="snippet">${esc(abstract)}</p>`
+      ? `<p class="result-snippet clamp" data-role="snippet"><b>${say("摘要摘录","Abstract")}</b> ${esc(abstract)}</p>
+        <div class="result-brief" hidden aria-live="polite"></div>`
       : `<p class="result-titleonly">${esc(t("badge.titleOnly"))} — ${esc(PD.state.lang === "zh" ? "没有摘要，仅作为书目线索，未据此判断结论。" : "No abstract was available; shown as a bibliographic lead, its findings were not assessed.")}</p>`;
     const meta = metaText(p);
     const authors = PD.formatAuthors(p.authors || [], 3);
@@ -209,15 +320,17 @@
         <div class="result-tags">${tagsHTML(p, { titleOnly: !abstract })}</div>
         <h3 class="result-title"><button type="button" data-act="read">${esc(p.title)}</button></h3>
         <div class="result-meta">${authors ? `<span class="authors" title="${esc((p.authors || []).join(", "))}">${esc(authors)}</span>` : ""}${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div>
-        ${whyHTML(p)}
         ${snippet}
+        <div class="paper-tools">${abstract ? `<button data-act="preview" aria-expanded="false">${say("速读","Quick read")}</button>` : ""}
+          ${pdf ? `<a href="${esc(pdf)}" target="_blank" rel="noopener noreferrer">PDF ↗</a>` : ""}
+          ${p.why_matched?.length ? `<details><summary>${say("匹配原因","Why this paper")}</summary>${whyHTML(p)}</details>` : ""}
+        </div>
       </div>
       <div class="result-side">
         <button type="button" class="pill black" data-act="read">${PD.icon("doc")}<span>${esc(t("action.readShort"))}</span></button>
         <div class="result-actions-row">
           <button type="button" class="box" data-act="save">${esc(t("action.save"))}</button>
-          <button type="button" class="box slot-a" data-act="slot-a" title="${esc(t("action.setATitle"))}">${esc(t("action.setA"))}</button>
-          <button type="button" class="box slot-b" data-act="slot-b" title="${esc(t("action.setBTitle"))}">${esc(t("action.setB"))}</button>
+          <button type="button" class="box" data-act="choose" data-choose="${esc(p.id)}"></button>
         </div>
       </div>
     </li>`;
@@ -233,24 +346,21 @@
       const act = btn.dataset.act;
       if (act === "read") PD.app.openPaper(id, btn);
       else if (act === "save") PD.app.toggleSave(p, li);
-      else if (act === "slot-a") PD.app.setCompareSlot("a", p, btn);
-      else if (act === "slot-b") PD.app.setCompareSlot("b", p, btn);
+      else if (act === "choose") choose(p);
+      else if (act === "preview") preview(p,btn,$(".result-brief",li));
     });
   }
   V.bindResultList = bindResultList;
   V.mapResult = function (id) { return (PD.state.resultMap && PD.state.resultMap.get(id)) || paperOf(id); };
   V.syncResultButtons = function () {
     const saved = PD.state.savedIds || new Set();
-    const cmp = PD.state.compare || {};
     $$("#results-list .result-item").forEach((li) => {
       const id = li.dataset.id;
       const save = li.querySelector('[data-act="save"]');
       if (save) { const on = saved.has(id); save.classList.toggle("saved", on); save.textContent = on ? t("action.saved") : t("action.save"); save.setAttribute("aria-pressed", String(on)); }
-      const a = li.querySelector('[data-act="slot-a"]'), b = li.querySelector('[data-act="slot-b"]');
-      if (a) { const on = cmp.a === id; a.classList.toggle("on", on); a.setAttribute("aria-pressed", String(on)); }
-      if (b) { const on = cmp.b === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
     });
-    V.syncSheetButtons();
+    if (sheetOpen && sheetDetail) V.syncSheetButtons();
+    else syncSelection();
   };
 
   function bannersHTML(resp) {
@@ -285,32 +395,22 @@
     const title = $("#results-title"), message = $("#results-message");
     if (title) title.textContent = t("results.found", { q: resp.clarified && resp.choice_label ? resp.choice_label : (resp.resolved_query || resp.original_query) });
     if (message) message.textContent = resp.message;
-    const inHall = $("#results-gallery");
-    inHall.textContent = PD.state.lang === "zh" ? "在馆内查看结果 →" : "View results in library →";
-    inHall.onclick = () => PD.studio.showGallery({ results: resp });
-    const list = $("#results-list");
-    if (list) list.innerHTML = resp.results.slice(0, PD.state.visibleCount).map((p, i) => resultItemHTML(p, i + 1)).join("");
-    const more = $("#load-more");
-    if (more) more.hidden = resp.results.length <= PD.state.visibleCount;
+    $("#results-gallery").textContent = say("在馆内查看结果 →","View results in library →");
+    narrow(resp);
     const edit = $("#edit-query"); if (edit) edit.dataset.q = resp.original_query || "";
     renderTermsStrip(resp);
     renderLog(resp);
-    // Bookmarks in companion: real sources only
-    if (PD.companion) PD.companion.setBookmarks(resp.results.slice(0, 4), (paper) => PD.app.openPaper(paper.id, null));
-    V.syncResultButtons();
     PD.state.response = resp;
     PD.state.questionLang = resp.language || PD.state.questionLang;
     // Terms after paint
     PD.app.fetchTermsFor(resp);
-    // Empty quick-read cache from previous query (by paper id is fine to keep)
   };
   V.loadMore = function () {
-    const resp = PD.state.response; if (!resp || !resp.results) return;
     const list = $("#results-list"); if (!list) return;
     const start = PD.state.visibleCount;
-    PD.state.visibleCount = Math.min(resp.results.length, start + 10);
-    list.insertAdjacentHTML("beforeend", resp.results.slice(start, PD.state.visibleCount).map((p, i) => resultItemHTML(p, start + i + 1)).join(""));
-    const more = $("#load-more"); if (more) more.hidden = resp.results.length <= PD.state.visibleCount;
+    PD.state.visibleCount = Math.min(matches.length, start + 10);
+    list.insertAdjacentHTML("beforeend", matches.slice(start, PD.state.visibleCount).map((p, i) => resultItemHTML(p, start + i + 1)).join(""));
+    const more = $("#load-more"); if (more) more.hidden = matches.length <= PD.state.visibleCount;
     V.syncResultButtons();
     const firstNew = list.children[start]; if (firstNew) firstNew.scrollIntoView({ block: "nearest" });
   };
@@ -546,7 +646,7 @@
   function qrRender(qr) {
     if (!qr) return `<p class="quickread-note">${esc(t("common.loading"))}</p>`;
     if (qr.mode === "empty") return `<p class="quickread-note">${esc(qr.note || t("abstract.missing"))}</p>`;
-    const parts = (qr.parts || []).map((p) => `<div class="qr-line"><span class="qr-label">${esc(p.label)}：</span>${esc(p.text)}${p.translated && p.original && p.original !== p.text ? `<span class="qr-orig" title="${esc(p.original)}">原文</span>` : ""}</div>`).join("");
+    const parts = (qr.parts || []).map((p) => `<div class="qr-line"><span class="qr-label">${esc(p.label)}：</span>${esc(p.text)}${p.translated && p.original && p.original !== p.text ? `<details><summary>${say("对照原文","View original")}</summary>${esc(p.original)}</details>` : ""}</div>`).join("");
     const basis = t("ft.basis", { b: t("basis." + (qr.source_basis || "abstract")) });
     return `<div class="quickread-text">${parts}</div>${qr.note ? `<p class="quickread-note">${esc(qr.note)}</p>` : ""}
       <div class="quickread-basis"><span class="tag blue">${esc(basis)}</span><span class="tag">${esc(qr.translation === "model" ? (PD.state.lang === "zh" ? "模型翻译" : "model translation") : qr.translation === "mymemory" || qr.translation === "cache" || qr.translation === "mixed" ? (PD.state.lang === "zh" ? "公开翻译" : "public translation") : (PD.state.lang === "zh" ? "原文" : "original text"))}</span>${ftStatusTag(sheetDetail)}</div>`;
@@ -579,14 +679,14 @@
             </div>
             <div class="sheet-actions">
               <button type="button" class="pill save-btn ${saved ? "saved" : ""}" id="sheet-save" aria-pressed="${saved}">${PD.icon(saved ? "check" : "bookmark")}<span>${esc(saved ? t("detail.saved") : t("detail.save"))}</span></button>
-              <button type="button" class="pill ${PD.state.compare.a === p.id ? "cobalt" : ""}" id="sheet-a" aria-pressed="${PD.state.compare.a === p.id}">${esc(PD.state.compare.a === p.id ? t("detail.aSet") : t("detail.addA"))}</button>
-              <button type="button" class="pill ${PD.state.compare.b === p.id ? "cobalt" : ""}" id="sheet-b" aria-pressed="${PD.state.compare.b === p.id}">${esc(PD.state.compare.b === p.id ? t("detail.bSet") : t("detail.addB"))}</button>
+              <button class="pill" id="sheet-choose" data-choose="${esc(p.id)}"></button>
+              <button class="pill cobalt" id="sheet-start" hidden>${say("开始对比","Compare now")}</button>
               <button type="button" class="pill cobalt" id="sheet-gallery">${esc(PD.state.lang === "zh" ? "在馆内阅读" : "Read in library")}${PD.icon("arrow")}</button>
               <button type="button" class="box" id="sheet-copy">${esc(t("detail.copyCitation"))}</button>
               ${linkButtons.join("")}
             </div>
             <div class="sheet-section" id="quickread-section">
-              <div class="sheet-section-head"><h3>${esc(t("quickread.title"))}</h3><button type="button" class="box" id="qr-refresh">${esc(t("quickread.refresh"))}</button></div>
+              <div class="sheet-section-head"><h3>${esc(t("quickread.title"))}</h3><span class="row"><button class="box" data-read-lang="zh">中文</button><button class="box" data-read-lang="en">English</button></span><button type="button" class="box" id="qr-refresh">${esc(t("quickread.refresh"))}</button></div>
               <div class="quickread-box" id="qr-body">${qr ? qrRender(qr) : `<span class="loader"><i></i>${esc(PD.state.lang === "zh" ? "正在生成有依据的摘要速读…" : "Writing a grounded quick read…")}</span>`}</div>
             </div>
             <div class="sheet-section" id="evidence-section">
@@ -626,8 +726,9 @@
       await PD.app.toggleSave(p, btn);
       V.syncSheetButtons();
     });
-    $("#sheet-a", root)?.addEventListener("click", (e) => PD.app.setCompareSlot("a", p, e.currentTarget, { fromSheet: true }));
-    $("#sheet-b", root)?.addEventListener("click", (e) => PD.app.setCompareSlot("b", p, e.currentTarget, { fromSheet: true }));
+    $("#sheet-choose",root).onclick = () => choose(p);
+    $("#sheet-start",root).onclick = () => { V.closeSheet(true); PD.app.navigate("compare"); };
+    syncSelection();
     $("#sheet-gallery", root)?.addEventListener("click", () => {
       const note = $("#sheet-note", root);
       const draft = note && note.value !== note.defaultValue ? note.value : undefined;
@@ -642,7 +743,8 @@
       if (ok && ta) ta.defaultValue = submitted;
       if (hint) hint.textContent = ok ? t("detail.noteSaved") : t("toast.failed");
     });
-    $("#qr-refresh", root)?.addEventListener("click", () => V.loadQuickRead(p.id));
+    $$("[data-read-lang]",root).forEach(b => b.onclick = () => V.loadQuickRead(p.id,b.dataset.readLang));
+    $("#qr-refresh", root).onclick = () => V.loadQuickRead(p.id, $("[data-read-lang][aria-pressed=true]",root)?.dataset.readLang);
     root.addEventListener("click", async (e) => {
       const ft = e.target.closest("#sheet-fulltext"); if (!ft) return;
       ft.disabled = true; ft.textContent = t("fulltext.loading");
@@ -654,7 +756,7 @@
         const n = updated.fulltext && updated.fulltext.chars || 0;
         updateSheetDynamic(updated);
         const n2 = $("#ft-note", root); if (n2) n2.textContent = updated.fulltext.has_fulltext ? t("fulltext.loaded", { n }) : t("fulltext.failed", { e: updated.fulltext.error || "unavailable" });
-        if (updated.fulltext.has_fulltext) V.loadQuickRead(p.id);
+        if (updated.fulltext.has_fulltext) V.loadQuickRead(p.id, $("[data-read-lang][aria-pressed=true]",root)?.dataset.readLang);
       } catch (err) {
         ft.disabled = false; ft.textContent = t("fulltext.fetch");
         if (note) note.textContent = PD.friendlyError(err).message;
@@ -694,15 +796,14 @@
       save.classList.toggle("saved", saved); save.setAttribute("aria-pressed", String(saved));
       save.innerHTML = PD.icon(saved ? "check" : "bookmark") + `<span>${esc(saved ? t("detail.saved") : t("detail.save"))}</span>`;
     }
-    const a = $("#sheet-a", root), b = $("#sheet-b", root);
-    if (a) { const on = PD.state.compare.a === id; a.classList.toggle("cobalt", on); a.setAttribute("aria-pressed", String(on)); a.textContent = on ? t("detail.aSet") : t("detail.addA"); }
-    if (b) { const on = PD.state.compare.b === id; b.classList.toggle("cobalt", on); b.setAttribute("aria-pressed", String(on)); b.textContent = on ? t("detail.bSet") : t("detail.addB"); }
+    syncSelection();
   };
 
   V.openPaper = async function (paperId, opener, opts = {}) {
     const token = ++sheetToken;
     if (sheetAbort) { try { sheetAbort.abort(); } catch { /* ignore */ } }
     sheetAbort = new AbortController();
+    sheetDetail = null;
     sheetPaperId = paperId; sheetOpener = opener || document.activeElement; sheetOpen = true;
     const overlay = $("#sheet-overlay");
     const cached = paperOf(paperId);
@@ -749,7 +850,7 @@
     overlay.onkeydown = (e) => {
       if (e.key === "Escape") { e.preventDefault(); V.closeSheet(); }
       else if (e.key === "Tab") {
-        const f = $$("button:not(:disabled),a[href],textarea,input,select,[tabindex]:not([tabindex='-1'])", overlay).filter((el) => el.offsetParent !== null);
+        const f = $$("button:not(:disabled),a[href],textarea,input,select,summary,[tabindex]:not([tabindex='-1'])", overlay).filter((el) => el.offsetParent !== null);
         if (!f.length) return;
         const first = f[0], last = f[f.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -760,17 +861,20 @@
     V.loadQuickRead(paperId);
     V.loadSheetTerms(paperId, opts.termsQuery);
   };
-  V.loadQuickRead = async function (paperId) {
+  V.loadQuickRead = async function (paperId, language = PD.state.lang) {
+    if (paperId !== sheetPaperId) return;
+    const request = ++qrToken;
+    $$("[data-read-lang]").forEach(b => b.setAttribute("aria-pressed",String(b.dataset.readLang === language)));
     const id = sheetPaperId; if (!id) return;
     const box = $("#qr-body"); if (box) box.innerHTML = `<span class="loader"><i></i>${esc(PD.state.lang === "zh" ? "正在生成有依据的摘要速读…" : "Writing a grounded quick read…")}</span>`;
     try {
-      const qr = await PD.api(`/papers/${encodeURIComponent(id)}/quick-read`, PD.jsonRequest("POST", { language: qLang() }));
-      if (id !== sheetPaperId) return;
+      const qr = await PD.api(`/papers/${encodeURIComponent(id)}/quick-read`, PD.jsonRequest("POST", { language }));
+      if (request !== qrToken || id !== sheetPaperId) return;
       if (!PD.state.quickCache) PD.state.quickCache = new Map();
       PD.state.quickCache.set(id, qr);
       const b = $("#qr-body"); if (b) b.innerHTML = qrRender(qr);
     } catch (err) {
-      const b = $("#qr-body"); if (b && id === sheetPaperId) b.innerHTML = `<p class="quickread-note">${esc(PD.friendlyError(err).message)}</p>`;
+      const b = $("#qr-body"); if (b && request === qrToken && id === sheetPaperId) b.innerHTML = `<p class="quickread-note">${esc(PD.friendlyError(err).message)}</p>`;
     }
   };
   V.loadSheetTerms = async function (paperId, queryOverride) {
@@ -887,7 +991,7 @@
     const cmp = PD.state.compare; const papers = comparePapers();
     const zh = PD.state.lang === "zh";
     let html = `<div class="view-head"><div><h1 class="view-title">${esc(t("compare.title"))}</h1><p class="view-sub">${esc(t("compare.sub"))}</p></div>
-      <div class="row">${cmp.a && cmp.b ? `<button type="button" class="box" id="cmp-swap">${esc(t("compare.swap"))}</button>` : ""}</div></div>`;
+      <div class="row">${source ? `<button class="box" data-cmp-go="find">${say("← 返回搜索结果","← Back to results")}</button>` : ""}${cmp.a && cmp.b ? `<button type="button" class="box" id="cmp-swap">${esc(t("compare.swap"))}</button>` : ""}</div></div>`;
     if (!papers.length) {
       root.innerHTML = html + `<div class="cmp-empty"><h3>${esc(t("compare.emptyTitle"))}</h3><p>${esc(t("compare.noPapers"))}</p><div class="row"><button type="button" class="pill black" data-cmp-go="find">${esc(t("compare.find"))}</button><button type="button" class="box" data-cmp-go="library">${esc(t("compare.library"))}</button></div></div>`;
       bindCompareStatic(root); return;
@@ -902,13 +1006,19 @@
       html += `<div class="cmp-empty"><h3>${esc(t("compare.emptyTitle"))}</h3><p>${esc(t("compare.emptyBody"))}</p><div class="row"><button type="button" class="pill black" data-cmp-go="find">${esc(t("compare.find"))}</button><button type="button" class="box" data-cmp-go="library">${esc(t("compare.library"))}</button></div></div>`;
       root.innerHTML = html; bindCompareStatic(root); return;
     }
-    const dim = cmp.dimension || "object";
+    const dim = DIMS.includes(cmp.dimension) ? cmp.dimension : "results";
     const da = cmp.details && cmp.details.a && cmp.details.a.paper.id === cmp.a ? cmp.details.a : null;
     const db = cmp.details && cmp.details.b && cmp.details.b.paper.id === cmp.b ? cmp.details.b : null;
     const loading = !da || !db;
-    html += `<div class="cmp-tabs-row">
-        <div class="box-tabs dims" role="group" aria-label="${zh ? "对读维度" : "Comparison dimension"}">${DIMS.map((d) => `<button type="button" class="box" data-cmp-dim="${d}" aria-pressed="${d === dim}">${esc(t("compare.dim." + d))}</button>`).join("")}</div>
-        <span class="lbl muted" id="cmp-thread-label">${esc(zh ? "小蚕只连接同一维度" : "Silkworm ties the same dimension")}</span>
+    const prompts = {
+      object: say("研究的是同一类人或问题吗？","Do the studies cover the same population or problem?"),
+      methods: say("样本、实验设计和测量方式有什么不同？","How do the samples, designs and measurements differ?"),
+      results: say("两篇测量的指标相同吗？结果是否一致？","Do the studies measure the same outcome and agree?"),
+      limitations: say("哪些限制会影响你引用这些结论？","Which limitations affect how you can cite these findings?")
+    };
+    html += `<div id="overview"></div><h2 id="evidence-question">${prompts[dim]}</h2><div class="cmp-tabs-row">
+        <div class="box-tabs dims" role="group" aria-label="${zh ? "对读维度" : "Comparison dimension"}">${DIMS.map((d) => `<button type="button" class="box" data-cmp-dim="${d}" data-prompt="${esc(prompts[d])}" aria-pressed="${d === dim}">${esc(t("compare.dim." + d))}</button>`).join("")}</div>
+
       </div>
       <div class="cmp-grid" id="cmp-grid">
         ${["a", "b"].map((slot) => {
@@ -945,6 +1055,50 @@
       </div>`;
     root.innerHTML = html;
     bindCompareStatic(root);
+    if (!loading) {
+      const labels = Object.fromEntries(DIMS.map(d => [d,t("compare.dim." + d)]));
+      const panel = $("#overview",root);
+      const table = Research.matrix([da,db],labels,zh,key => {
+        PD.state.compare.dimension = key;
+        V.updateCompareDOM(key);
+        $("#evidence-question").scrollIntoView({block:"start"});
+        $(`[data-cmp-dim="${key}"]`).focus({preventScroll:true});
+      });
+      const translate = document.createElement("button");
+      translate.className = "box";
+      translate.textContent = say("用中文对照原文","Show English alongside originals");
+      const status = document.createElement("span");
+      status.className = "quickread-note";
+      status.setAttribute("role","status");
+      translate.onclick = async () => {
+        translate.disabled = true;
+        status.textContent = t("common.loading");
+        const pair = [da,db];
+        const reads = await Promise.allSettled(pair.map(d => PD.api("/papers/" +
+          encodeURIComponent(d.paper.id) + "/quick-read", PD.jsonRequest("POST",{language:zh ? "zh" : "en"}))));
+        if (!panel.isConnected) return;
+        let count = 0;
+        reads.forEach((read,index) => {
+          if (read.status !== "fulfilled") return;
+          DIMS.forEach((key,row) => {
+            const original = Research.evidence(pair[index],key)?.text;
+            const part = read.value.parts?.find(p => p.key === key && p.original === original);
+            if (!part?.translated || !part.text || original === part.text) return;
+            const cell = $("tbody",table).rows[row+1].cells[index+1];
+            const translation = document.createElement("p");
+            translation.className = "parallel-text";
+            translation.textContent = part.text;
+            cell.prepend(translation);
+            count++;
+          });
+        });
+        translate.disabled = false;
+        translate.hidden = !!count;
+        status.textContent = count ? say("已添加译文，未翻译的条目保留原文。","Translations added where available.")
+          : say("没有可添加的译文，请查看原文。","No additional translations available.");
+      };
+      panel.append(translate,status,table);
+    }
     if (loading) loadCompareDetails(cmp.a, cmp.b);
     else requestAnimationFrame(() => {
       drawThread(root, PD.state.compare.dimension || "object");
@@ -959,7 +1113,7 @@
     const sa = $("#cmp-sel-a", root), sb = $("#cmp-sel-b", root);
     sa?.addEventListener("change", () => PD.app.pickCompare("a", sa.value));
     sb?.addEventListener("change", () => PD.app.pickCompare("b", sb.value));
-    root.querySelectorAll("[data-cmp-dim]").forEach((b) => b.addEventListener("click", () => { PD.state.compare.dimension = b.dataset.cmpDim; renderCompare(); }));
+    root.querySelectorAll("[data-cmp-dim]").forEach((b) => b.addEventListener("click", () => { PD.state.compare.dimension = b.dataset.cmpDim; updateCompareDOM(b.dataset.cmpDim); }));
     $("#cmp-swap", root)?.addEventListener("click", () => PD.app.swapCompare());
     root.querySelectorAll("[data-cmp-read], [data-cmp-open]").forEach((b) => b.addEventListener("click", () => {
       const slot = b.dataset.cmpRead || b.dataset.cmpOpen; const id = PD.state.compare[slot]; if (id) PD.app.openPaper(id, b);
@@ -980,7 +1134,8 @@
         const body = { paper_a: cmp.a, paper_b: cmp.b, dimension: cmp.dimension || "object", note: cmp.note || "" };
         if (cmp.id) body.id = cmp.id;
         const res = await PD.api("/comparisons", PD.jsonRequest("POST", body));
-        cmp.id = res.comparison && res.comparison.id; if (hint) hint.textContent = t("compare.saved");
+        if (cmp.a === body.paper_a && cmp.b === body.paper_b) cmp.id = res.comparison?.id;
+        if (hint) hint.textContent = t("compare.saved");
         PD.toast(t("compare.saved"));
         await PD.app.refreshLibrary();
       } catch (err) { if (hint) hint.textContent = PD.friendlyError(err).message; }
@@ -997,13 +1152,18 @@
       cmp.details.a = da; cmp.details.b = db; remember([da.paper, db.paper]);
       if (PD.state.view === "compare") V.renderCompare();
     } catch (err) {
-      if (token !== compareToken) return;
-      PD.toast(PD.friendlyError(err).message);
-      if (PD.state.view === "compare") V.renderCompare();
+      if (token !== compareToken || PD.state.view !== "compare") return;
+      const panel = $("#overview");
+      if (!panel) return;
+      panel.innerHTML = `<p>${esc(PD.friendlyError(err).message)}</p><button class="box">${say("重新加载证据","Retry evidence")}</button>`;
+      $("button",panel).onclick = () => V.renderCompare();
+      $$(".cmp-quote").forEach(q => { q.textContent = say("加载失败","Loading failed"); });
+      $("#view-compare .loader")?.remove();
     }
   }
   async function fetchCompareFulltext() {
     const cmp = PD.state.compare; if (!cmp.a || !cmp.b || cmp.fetching) return;
+    const {a,b} = cmp;
     cmp.fetching = true; renderCompare();
     try {
       const out = {};
@@ -1015,7 +1175,8 @@
         if (can) out[slot] = await PD.api(`/papers/${encodeURIComponent(id)}/fulltext`, { method: "POST" });
         else out[slot] = d;
       }
-      cmp.details = { ...cmp.details, ...out }; cmp.fetching = false;
+      if (cmp.a === a && cmp.b === b) cmp.details = { ...cmp.details, ...out };
+      cmp.fetching = false;
       if (PD.state.view === "compare") renderCompare();
     } catch (err) { cmp.fetching = false; PD.toast(PD.friendlyError(err).message); if (PD.state.view === "compare") renderCompare(); }
   }
@@ -1031,7 +1192,10 @@
   }
   function updateCompareDOM(dim) {
     const root = $("#view-compare"); if (!root) return;
-    $$("[data-cmp-dim]", root).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cmpDim === dim)));
+    $$("[data-cmp-dim]", root).forEach(b => {
+      b.setAttribute("aria-pressed", String(b.dataset.cmpDim === dim));
+      if (b.dataset.cmpDim === dim) $("#evidence-question",root).textContent = b.dataset.prompt;
+    });
     ["a", "b"].forEach((slot) => {
       const ev = compareEvidenceText(slot, dim);
       const quote = root.querySelector(`[data-quote="${slot}"]`); const card = root.querySelector(`.cmp-card.${slot}`);
@@ -1082,7 +1246,7 @@
   V.renderLibrary = function () {
     const root = $("#den-list"); if (!root) return;
     PD.studio.render();
-    if (root.hidden) return;
+    if (root.hidden) { syncSelection(); return; }
     const lib = PD.state.library || { papers: [], collections: [], comparisons: [], searches: [], count: 0 };
     const zh = PD.state.lang === "zh";
     const filter = PD.state.libCollection || "all";
@@ -1102,12 +1266,11 @@
     if (!papers.length) html += `<p class="lib-empty">${esc(t("library.emptySaved"))}</p>`;
     else html += `<div class="lib-cards">${papers.map((it) => {
       const p = it.paper || {}; const vol = PD.paperPalette(p);
-      const cmp = PD.state.compare || {};
       return `<article class="lib-card" data-pid="${esc(it.paper_id)}">
         <div class="lib-card-top"><div class="lib-thumb">${thumbSVG(vol, 40, 54)}</div><div><h3><button type="button" data-lib-open>${esc(p.title)}</button></h3><p class="lib-card-meta">${esc([PD.formatAuthors(p.authors || [], 3), p.year, p.venue || PD.host(p.url), typeLabel(p)].filter(Boolean).join(" · "))}</p></div></div>
         <textarea class="lib-note" maxlength="4000" placeholder="${esc(t("library.notePlaceholder"))}" aria-label="${zh ? "笔记" : "Note"}">${esc(it.note || "")}</textarea>
         <div class="lib-card-foot"><select aria-label="${zh ? "分组" : "Collection"}" data-lib-col><option value="">${esc(zh ? "未分组" : "No collection")}</option>${lib.collections.map((c) => `<option value="${esc(c.id)}" ${it.collection_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select><span class="quickread-note">${esc(dateText(it.saved_at))}</span></div>
-        <div class="lib-card-actions"><button type="button" class="box" data-lib-gallery>${esc(zh ? "在馆内阅读" : "Read in library")}</button><button type="button" class="box" data-lib-save-note>${esc(t("library.saveNote"))}</button><button type="button" class="box ${cmp.a === p.id ? "is-active" : ""}" data-lib-a>${cmp.a === p.id ? esc(t("detail.aSet")) : esc(t("detail.addA"))}</button><button type="button" class="box ${cmp.b === p.id ? "is-active" : ""}" data-lib-b>${cmp.b === p.id ? esc(t("detail.bSet")) : esc(t("detail.addB"))}</button><button type="button" class="box danger" data-lib-remove>${esc(t("library.unsave"))}</button></div>
+        <div class="lib-card-actions"><button type="button" class="box" data-lib-gallery>${esc(zh ? "在馆内阅读" : "Read in library")}</button><button type="button" class="box" data-lib-save-note>${esc(t("library.saveNote"))}</button><button type="button" class="box" data-lib-choose data-choose="${esc(p.id)}"></button><button type="button" class="box danger" data-lib-remove>${esc(t("library.unsave"))}</button></div>
       </article>`;
     }).join("")}</div>`;
     html += `</section>`;
@@ -1128,6 +1291,7 @@
     html += `</section>`;
     root.innerHTML = html;
     bindLibrary(root);
+    syncSelection();
   };
   function statusLabel(s) { return s === "ok" ? t("status.complete") : s === "clarify" ? t("search.clarifyKicker") : s === "no_results" ? t("results.noResults") : t("status.failed"); }
   function bindLibrary(root) {
@@ -1173,8 +1337,7 @@
         try { await PD.api(`/library/${encodeURIComponent(pid)}`, PD.jsonRequest("PATCH", { collection_id: e.target.value || "" })); PD.state.library = await PD.app.refreshLibrary(); V.renderLibrary(); }
         catch (err) { PD.toast(PD.friendlyError(err).message); }
       });
-      card.querySelector("[data-lib-a]")?.addEventListener("click", () => { if (paper) PD.app.setCompareSlot("a", paper, card.querySelector("[data-lib-a]"), { fromLibrary: true }); });
-      card.querySelector("[data-lib-b]")?.addEventListener("click", () => { if (paper) PD.app.setCompareSlot("b", paper, card.querySelector("[data-lib-b]"), { fromLibrary: true }); });
+      card.querySelector("[data-lib-choose]").onclick = () => { if (paper) choose(paper); };
       card.querySelector("[data-lib-remove]")?.addEventListener("click", async () => { if (paper) { await PD.app.toggleSave(paper, card); PD.state.library = await PD.app.refreshLibrary(); V.renderLibrary(); } });
     });
     root.querySelectorAll(".cmp-saved-card").forEach((card) => {
