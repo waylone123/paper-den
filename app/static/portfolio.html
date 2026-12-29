@@ -1867,32 +1867,58 @@ document.fonts?.load('800 100px Brico').then(()=>{paint();place()}).catch(()=>{}
 #denDialog{position:fixed;inset:0;height:100dvh;width:100vw;max-height:none;max-width:none;overflow:hidden;border:0;border-radius:0;padding:0;margin:0;background:#171817;color:#eee}
 #denDialog[open]{display:flex;flex-direction:column}
 #denDialog .denbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));background:#141618;flex:none;font:14px system-ui}
-#denDialog .denbar button,#denDialog .denbar a{padding:8px 13px;border:1px solid #ffffff32;border-radius:24px;background:#ffffff14;color:#fff;cursor:pointer;text-decoration:none}
-#denDialog iframe{display:block;width:100%;min-height:0;flex:1;border:none;background:#f4f1e9}
+#denDialog .denbar button,#denDialog .denbar a,#denRetry{padding:8px 13px;border:1px solid #ffffff32;border-radius:24px;background:#ffffff14;color:#fff;cursor:pointer;text-decoration:none}
+#denStage{position:relative;flex:1;min-height:0}
+#denStage iframe{position:absolute;inset:0;display:block;width:100%;height:100%;border:none;background:#f4f1e9;opacity:0;pointer-events:none}
+#denStage.ready iframe{opacity:1;pointer-events:auto}
+#denLoading{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;gap:12px;background:radial-gradient(ellipse at 50% 20%,#3a3329 0,transparent 60%),#191a18;z-index:1;font:15px/1.5 system-ui}
+#denLoading[hidden]{display:none}
+#denLoading strong{font:32px Georgia,serif;color:#f5e9d5}
+#denLoading p{max-width:340px;margin:0;color:#d3cbbf}
+#denWheel{margin:0 auto 10px;width:32px;height:32px;border:2px solid #ffffff22;border-top-color:#efca9e;border-radius:50%;animation:denSpin 1s linear infinite}
+#denWheel[hidden],#denRetry[hidden]{display:none}
+@keyframes denSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#denWheel{animation:none}}
 #paper .row{gap:8px}@media(max-width:500px){#paper .row .btn{font-size:13px;padding-inline:12px}}
 </style>
 <dialog id="denDialog" aria-label="Paper Den">
 <div class="denbar"><button id="denExit" type="button">← Portfolio</button><a id="denDirect" target="_blank" rel="noopener noreferrer">Open separately ↗</a></div>
+<div id="denStage"><div id="denLoading" role="status" aria-live="polite"><div id="denWheel" aria-hidden="true"></div><strong>Paper Den</strong><p id="denStatus"></p><button id="denRetry" type="button" hidden></button></div></div>
 </dialog>
 <script>
-(()=> {
- const d=document.querySelector('#denDialog'),open=document.querySelector('#openDen'),exit=document.querySelector('#denExit'),direct=document.querySelector('#denDirect');
- // If the portfolio and Paper Den are hosted together, use the same origin.
- // Cloudflare deployment: replace the assigned Render URL here after deployment.
- const remote='https://paper-den-waylone.onrender.com/';
+(()=>{
+ const $d=id=>document.getElementById(id),d=$d('denDialog'),open=$d('openDen'),exit=$d('denExit'),direct=$d('denDirect'),stage=$d('denStage'),loading=$d('denLoading'),status=$d('denStatus'),spinner=$d('denWheel'),retry=$d('denRetry');
+ const remote='https://sudu-research-desk.onrender.com/';
  const url=location.pathname.replace(/\/$/,'')==='/portfolio'?location.origin+'/':remote;
- let view,y=0;
+ const origin=new URL(url).origin;
+ let view=null,y=0,round=0,timer=0,ready=false,zh=false;
+ const tr=(en,cn)=>zh?cn:en;
+ function reset(){clearTimeout(timer);timer=0;ready=false;stage.classList.remove('ready');if(view){view.remove();view=null}}
+ function exhausted(){reset();spinner.hidden=true;retry.hidden=false;status.textContent=tr('The free server is taking longer than expected. Retry, or open Paper Den separately.','免费服务器启动较慢。可以重试，或点击右上角独立打开。');}
+ function next(){
+   if(!d.open||ready)return;
+   reset();loading.hidden=false;
+   if(++round>3){exhausted();return}
+   spinner.hidden=false;retry.hidden=true;
+   status.textContent=round===1?tr('Starting the free server. First visits may take a minute.','正在唤醒免费服务器，首次打开可能需要一分钟。'):tr('Server still starting. Reconnecting… ('+round+'/3)','服务器仍在启动，正在重试…（'+round+'/3）');
+   const current=document.createElement('iframe');view=current;
+   current.title='Paper Den';current.allow='fullscreen; autoplay';current.setAttribute('allowfullscreen','');
+   current.src=url;stage.append(current);
+   const again=()=>{if(d.open&&view===current&&!ready)next()};
+   timer=setTimeout(again,65000);
+   current.addEventListener('load',()=>{if(view!==current||ready)return;clearTimeout(timer);timer=setTimeout(again,12000)});
+ }
+ window.addEventListener('message',e=>{
+   if(!d.open||!view||e.origin!==origin||e.source!==view.contentWindow||e.data?.type!=='paperden:ready-v1')return;
+   clearTimeout(timer);timer=0;ready=true;loading.hidden=true;stage.classList.add('ready');
+ });
  direct.href=url;
+ retry.onclick=()=>{round=0;next()};
  open.onclick=()=>{
-   const zh=document.documentElement.lang.startsWith('zh');
-   exit.textContent=zh?'← 返回作品集':'← Portfolio';
-   direct.textContent=zh?'独立打开 ↗':'Open separately ↗';
-   y=scrollY;
-   if(!view){view=document.createElement('iframe');view.title='Paper Den';view.src=url;view.allow='fullscreen; autoplay';view.setAttribute('allowfullscreen','');d.append(view)}
-   d.showModal();exit.focus({preventScroll:true});
+   zh=document.documentElement.lang.startsWith('zh');exit.textContent=tr('← Portfolio','← 返回作品集');direct.textContent=tr('Open separately ↗','独立打开 ↗');retry.textContent=tr('Retry','重试');
+   y=scrollY;round=0;d.showModal();next();exit.focus({preventScroll:true});
  };
  exit.onclick=()=>d.close();
- d.onclose=()=>{if(view){view.remove();view=null}open.focus({preventScroll:true});scrollTo({top:y,behavior:'instant'})};
+ d.onclose=()=>{reset();loading.hidden=false;open.focus({preventScroll:true});scrollTo({top:y,behavior:'instant'})};
 })()
 </script></body>
 </html>

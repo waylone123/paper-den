@@ -469,6 +469,8 @@
     let view = curView();
     if (!location.hash) history.replaceState(null, "", "#/find");
     route();
+    // Inform the portfolio only after the original interface has initialized.
+    if (window.parent !== window) window.parent.postMessage({ type: "paperden:ready-v1" }, "*");
     refreshHealth();
     if (view === "library") return; // route() already requested the current shelf.
     await APP.refreshLibrary();
