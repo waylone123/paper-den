@@ -52,7 +52,7 @@ The desk shares the running server’s v2 SQLite library. A different installati
 ## What you can do
 
 - **Find papers** — ask a clear question in English or Chinese and get results from OpenAlex, Crossref, arXiv and PubMed in parallel, with type / peer-review / open-access badges, citation counts, real match reasons and a live collapsible research log.
-- **Clarify once, skip freely** — short or ambiguous inputs such as `gaming growth`, `中国人`, `doja cat` or `Tesla` first offer 3 concrete directions plus “skip”; skipped searches are labelled broad and still must pass the relevance threshold. Clear questions search immediately.
+- **Clarify once, skip freely** — short or ambiguous inputs such as `gaming growth`, or `Tesla` first offer 3 concrete directions plus “skip”; skipped searches are labelled broad and still must pass the relevance threshold. Clear questions search immediately.
 - **No padding** — a concept-coverage + anchor gate rejects keyword-overlap junk (e.g. Macau casino-tax papers for “gaming growth”). When nothing strong matches, the empty state says so and explains what was filtered out.
 - **Quick read + terms** — four-dimension evidence (research object, methods, results, limitations) with positions (`Abstract` / `Full text · Methods`), quick reads in the question's language (model → MyMemory → original-text fallback with a clear note), and sourced term explanations (method glossary + Wikipedia with title validation).
 - **Open-access full text on demand** — arXiv PDFs, PMC/Europe PMC XML and OpenAlex OA PDFs are fetched only when asked, with SSRF guards, an 8 s total timeout, an 8 MB cap, pypdf parsing, caching and honest failure messages.
