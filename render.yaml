@@ -1,7 +1,7 @@
 # Keep the public demo on one instance so it can share its SQLite state and limits.
 services:
   - type: web
-    name: paper-den-waylone
+    name: sudu-research-desk
     runtime: python
     plan: free
     autoDeployTrigger: commit
@@ -21,3 +21,5 @@ services:
         value: "25"
       - key: RESEARCH_PUBLIC_DAILY_TURNS
         value: "250"
+      - key: TAVILY_API_KEY
+        sync: false

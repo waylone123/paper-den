@@ -4,7 +4,7 @@ This deployment uses the original Python Paper Den application and its original 
 
 ## Deploy the free demo
 
-1. On Render, create a Blueprint using this repository and the branch `deployment/portfolio-v10`. Choose the existing `render.yaml`. The blueprint requests a free Python web service, a generated random session secret, and a single process.
+1. On Render, manually sync the existing Blueprint (or create one for a fresh installation) using this repository and the branch `main`. Choose the existing `render.yaml`. The blueprint requests a free Python web service, a generated random session secret, and a single process.
 2. After deployment, verify `/api/v2/health` and open `/portfolio` on the assigned URL. The integrated portfolio works on the same origin without cross-site cookies.
 3. To continue using the Cloudflare portfolio domain, set the `remote` URL near the end of `app/static/portfolio.html` to the actual Render service address, then upload that file as `index.html`. If embedded storage is blocked, use Open separately in the toolbar or the same-origin `/portfolio` page.
 
