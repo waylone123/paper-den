@@ -1,10 +1,10 @@
 # Keep the public demo on one instance so it can share its SQLite state and limits.
 services:
   - type: web
-    name: sudu-research-desk
+    name: paper-den-waylone
     runtime: python
     plan: free
-    autoDeployTrigger: "off"
+    autoDeployTrigger: commit
     buildCommand: python -m pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --workers 1
     healthCheckPath: /api/health
@@ -17,5 +17,7 @@ services:
         generateValue: true
       - key: RESEARCH_STATE_DB
         value: /tmp/research-desk/public-state.db
-      - key: TAVILY_API_KEY
-        sync: false
+      - key: RESEARCH_PUBLIC_BROWSER_TURNS
+        value: "25"
+      - key: RESEARCH_PUBLIC_DAILY_TURNS
+        value: "250"

@@ -138,7 +138,7 @@ class V2Service:
         existing = self.store.get_fulltext(paper_id)
         if existing:
             return self.paper_detail(paper_id)
-        result = fetch_open_access_text(paper)
+        result = fetch_open_access_text(paper, trusted_only=True) if self.settings.public_mode else fetch_open_access_text(paper)
         status = result.get("status") or "error"
         error = result.get("error") or ""
         url = result.get("url") or ""

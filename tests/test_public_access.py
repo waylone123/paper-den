@@ -111,3 +111,21 @@ def test_simultaneous_visitors_cannot_exceed_the_shared_daily_limit(settings):
             results = list(workers.map(runtime.reserve_public_turn, (f"visitor-{i}:" for i in range(12))))
     assert results.count(0) == 3
     assert all(delay > 0 for delay in results if delay != 0)
+
+
+def test_v2_library_is_isolated_and_embed_cookie_works(settings):
+    app = create_app(public_settings(settings))
+    with TestClient(app, base_url=HTTPS) as alice, closing(TestClient(app, base_url=HTTPS)) as bob:
+        first = alice.get("/api/v2/library")
+        assert first.status_code == 403
+        page = alice.get("/")
+        assert "Partitioned" in first.headers.get_list("set-cookie")[-1]
+        assert alice.post("/api/v2/collections", json={"name": "Alice only"}).status_code == 200
+        assert "Alice only" in alice.get("/api/v2/library").text
+        bob.get("/")
+        assert "Alice only" not in bob.get("/api/v2/library").text
+        assert bob.post("/api/v2/collections", json={"name": "Bob only"}).status_code == 200
+        assert "Bob only" not in alice.get("/api/v2/library").text
+        assert bob.post("/api/v2/collections", headers={"Origin": "https://other.example"}, json={"name": "Injected"}).status_code == 403
+        alice.cookies.delete(COOKIE_NAME)
+        assert "Alice only" in alice.get("/api/v2/library").text

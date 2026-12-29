@@ -233,12 +233,17 @@ def _url_is_safe(url: str) -> tuple[bool, str]:
     return True, ""
 
 
-def _fetch_limited(url: str, *, max_bytes: int = MAX_BYTES, max_seconds: float = MAX_SECONDS) -> tuple[bytes, str, str]:
+def _fetch_limited(url: str, *, max_bytes: int = MAX_BYTES, max_seconds: float = MAX_SECONDS, trusted_only: bool = False) -> tuple[bytes, str, str]:
     """Fetch bytes with manual redirects, wall-clock and size limits. Returns (body, content_type, final_url)."""
     current = url
     started = time.monotonic()
     with httpx.Client(follow_redirects=False) as client:
         for _hop in range(MAX_REDIRECTS + 1):
+            if trusted_only and (urlsplit(current).scheme != "https" or urlsplit(current).hostname not in {
+                "arxiv.org", "export.arxiv.org", "www.ebi.ac.uk", "europepmc.org",
+                "pmc.ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov",
+            } or urlsplit(current).port not in (None, 443)):
+                raise ValueError("public_source_not_supported")
             ok, reason = _url_is_safe(current)
             if not ok:
                 raise ValueError(reason)
@@ -296,7 +301,7 @@ def _pdf_to_sections(data: bytes) -> list[tuple[str, str]]:
     return sections_from_plain_text(joined[:MAX_CHARS])
 
 
-def fetch_open_access_text(paper: dict) -> dict:
+def fetch_open_access_text(paper: dict, *, trusted_only: bool = False) -> dict:
     """Attempt to fetch and parse the open-access full text for a paper."""
     kind = paper.get("fulltext_kind") or ""
     url = paper.get("fulltext_url") or ""
@@ -315,7 +320,7 @@ def fetch_open_access_text(paper: dict) -> dict:
         else:
             return {"status": "unavailable", "error": "unsupported_fulltext", "url": url, "text": "", "sections": []}
     try:
-        data, content_type, final_url = _fetch_limited(url)
+        data, content_type, final_url = _fetch_limited(url, trusted_only=trusted_only) if trusted_only else _fetch_limited(url)
     except ValueError as exc:
         return {"status": "error", "error": str(exc) or "blocked_url", "url": url, "text": "", "sections": []}
     except TimeoutError:

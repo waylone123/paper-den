@@ -70,7 +70,7 @@ class CompareIn(BaseModel):
 
 
 def _service(request: Request):
-    return getattr(request.app.state, "v2", None)
+    return request.scope.get("paperden_v2") or getattr(request.app.state, "v2", None)
 
 
 def _error(code: str, message: str, status_code: int = 400, **extra) -> JSONResponse:
@@ -139,7 +139,7 @@ async def search_stream(body: SearchIn, request: Request):
                      "message": message, "results": [], "result_count": 0, "trace": [], "warnings": []})
 
     async def generate():
-        loop.run_in_executor(request.app.state.workers, run)
+        task = loop.run_in_executor(request.app.state.workers, run)
         try:
             while True:
                 try:
@@ -152,6 +152,10 @@ async def search_stream(body: SearchIn, request: Request):
                     break
         finally:
             closed.set()
+            if request.scope.get("paperden_v2") is not None:
+                import anyio
+                with anyio.CancelScope(shield=True):
+                    await asyncio.shield(task)
 
     return StreamingResponse(generate(), media_type="text/event-stream", headers={
         "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",

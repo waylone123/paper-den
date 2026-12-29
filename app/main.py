@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException
 
 from app.config import ROOT, Settings
 from app.public_access import PublicAccessMiddleware
+from app.public_v2 import PublicV2Middleware
 from app.runtime import ResearchRuntime
 from app.v2.routes import router as v2_router
 from app.v2.service import V2Service
@@ -102,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(title="Paper Den", version="2.0.0", lifespan=lifespan)
     if settings.public_mode:
+        application.add_middleware(PublicV2Middleware, settings=settings)
         application.add_middleware(PublicAccessMiddleware, secret=settings.session_secret)
     application.mount("/static", StaticFiles(directory=STATIC), name="static")
     application.mount("/v7", StaticFiles(directory=STATIC / "v7", html=True), name="v7")
@@ -150,6 +152,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.get("/", include_in_schema=False)
     def index():
         return FileResponse(STATIC / "index.html")
+
+    @application.get("/portfolio", include_in_schema=False)
+    def portfolio():
+        return FileResponse(STATIC / "portfolio.html")
 
     @application.get("/example", include_in_schema=False)
     def example():
